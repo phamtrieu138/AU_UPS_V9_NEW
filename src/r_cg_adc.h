@@ -189,14 +189,15 @@ typedef struct {
 } battMin_t;
 extern const uint16_t overRMSratio[8];
 extern const uint8_t overRMScntMAX[8];
-extern const uint16_t currentADCMAXDIS[4];
-extern const uint16_t currentADCMAXCHARGE[4];
-extern const uint8_t shortCntMAXDIS[4];
-extern const uint8_t shortCntMAXCHARGE[4];
-extern uint8_t shortCntMAX[4];
-extern uint16_t currentADCMAX[4];
+#define SHORT_LEVEL_NUM	5
+extern const uint16_t currentADCMAXDIS[SHORT_LEVEL_NUM];
+extern const uint16_t currentADCMAXCHARGE[SHORT_LEVEL_NUM];
+extern const uint8_t shortCntMAXDIS[SHORT_LEVEL_NUM];
+extern const uint8_t shortCntMAXCHARGE[SHORT_LEVEL_NUM];
+extern uint8_t shortCntMAX[SHORT_LEVEL_NUM];
+extern uint16_t currentADCMAX[SHORT_LEVEL_NUM];
 extern uint16_t vbatMIN;
-extern uint8_t overSHORTcnt[4];
+extern uint8_t overSHORTcnt[SHORT_LEVEL_NUM];
 uint8_t outCurrCheck(uint16_t valueToCompare, uint8_t compareType,
 		uint8_t dataCnt);
 void ADCdataInit(void);

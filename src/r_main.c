@@ -571,6 +571,8 @@ void main(void)
 						// output short circuit protect
 						if (outputShortFlag) {
 							outputShortFlag = 0;
+							sysDis.PPflag = FALSE;
+							sysDis.PWMflag = FALSE;
 							backToChargeSystem();
 						}
 					}
@@ -623,7 +625,7 @@ void main(void)
 				}
 				pushButtonCheck(&(sysDis.pushButton)); 		//check push button
 				lineInCheck(&sysCharg.lineFlag);
-				PPcontrol(sysDis.PPflag); 			//control ON/OFF push pull
+				PPcontrol(outputShortFlag ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull
 				RELAYcontrol(sysDis.relayFlag); 		// control ON/OFF relay
 				phaseCalcu(HV_data.RMS);			//calcu phase for PWM adjust
 				//setDataOut();				//set data to arr to read out by UART
@@ -642,7 +644,7 @@ void main(void)
 			 dataOut[3] = (out_curr_data.RMS % 10) / 1 + 48;
 			 R_UART0_Send(dataOut, 4);
 			 }*/
-			PWMcontrol(sysDis.PWMflag);			//control ON/OFF-adjust duty PWM
+			PWMcontrol(outputShortFlag ? FALSE : sysDis.PWMflag);			//control ON/OFF-adjust duty PWM
 			setTAU0_2flag();
 		}
 		__halt();

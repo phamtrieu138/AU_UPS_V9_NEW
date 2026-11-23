@@ -65,13 +65,13 @@ uint8_t vppAVEsave[45], vppAVEsaveCnt = 0;
 const uint16_t overRMSratio[8] = { 320, 210, 155, 140, 130, 120, 110, 105 };
 const uint8_t overRMScntMAX[8] = { 2, 4, 6, 7, 8, 9, 11, 12 };
 //bao ve ngăn mach
-const uint16_t currentADCMAXDIS[4] = { 290, 275, 250, 220 };
-uint16_t currentADCMAX[4] = { 0 };
-uint8_t shortCntMAX[4] = { 1, 2, 3, 5 };
-const uint16_t currentADCMAXCHARGE[4] = { 330, 290, 280, 260 };
-const uint8_t shortCntMAXDIS[4] = { 1, 2, 3, 5 };
-const uint8_t shortCntMAXCHARGE[4] = { 3, 6, 9, 15 };
-uint8_t overSHORTcnt[4];
+const uint16_t currentADCMAXDIS[SHORT_LEVEL_NUM] = { 340, 290, 275, 250, 220 };
+uint16_t currentADCMAX[SHORT_LEVEL_NUM] = { 0 };
+uint8_t shortCntMAX[SHORT_LEVEL_NUM] = { 2, 4, 6, 8, 12 };
+const uint16_t currentADCMAXCHARGE[SHORT_LEVEL_NUM] = { 330, 330, 290, 280, 260 };
+const uint8_t shortCntMAXDIS[SHORT_LEVEL_NUM] = { 2, 4, 6, 8, 12 };
+const uint8_t shortCntMAXCHARGE[SHORT_LEVEL_NUM] = { 3, 3, 6, 9, 15 };
+uint8_t overSHORTcnt[SHORT_LEVEL_NUM];
 //bve AQ yếu
 uint16_t vbatMIN = 1920;
 uint16_t HVflt;
@@ -206,7 +206,7 @@ static void __near r_adc_interrupt(void)
 		//LPF(out_curr_data.ADC, &currentAve, 1, 4);
 		//diff = (int32_t)out_curr_data.ADC - (int32_t)(currentAve);            // Tinh hieu
 		currentAve = out_curr_data.ADC;
-		for (shortCnt = 0; shortCnt <= 3; shortCnt++) {
+		for (shortCnt = 0; shortCnt < SHORT_LEVEL_NUM; shortCnt++) {
 			if (out_curr_data.ADC >= currentADCMAX[shortCnt])
 				overSHORTcnt[shortCnt]++;
 			else {
@@ -214,6 +214,12 @@ static void __near r_adc_interrupt(void)
 					overSHORTcnt[shortCnt]--;
 			}
 			if (overSHORTcnt[shortCnt] >= shortCntMAX[shortCnt]) {
+				TRDOER1 = 0xFF;
+				P1_bit.no7 = 0;
+				P1_bit.no5 = 1;
+				P1_bit.no2 = 1;
+				P1_bit.no3 = 0;
+				SD_PP = 0;
 				outputShortFlag = 1;
 				memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
 				break;
