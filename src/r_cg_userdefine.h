@@ -34,7 +34,7 @@ User definitions
 ***********************************************************************************************************************/
 
 /* Start user code for function. Do not edit comment generated here */
-#define	FIRMWARE_VER 920
+#define	FIRMWARE_VER 921
 #define C750 1
 #define D_TYPE 1
 //define type of UPS
