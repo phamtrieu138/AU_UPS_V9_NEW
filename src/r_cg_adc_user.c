@@ -45,6 +45,8 @@ Pragma directive
 #pragma interrupt r_adc_interrupt(vect=INTAD)
 /* Start user code for pragma. Do not edit comment generated here */
 #define CURR_SHORT_ADC	300
+//so mau xac nhan ngan mach muc 0 (che do xa) sau mau dau >= nguong, moi mau cach nhau 1 khe ADC = 50us. Tat ca phai >= nguong moi cat
+#define SHORT_CONFIRM_SAMPLES	3
 /* End user code. Do not edit comment generated here */
 
 /***********************************************************************************************************************
@@ -65,13 +67,30 @@ uint8_t vppAVEsave[45], vppAVEsaveCnt = 0;
 const uint16_t overRMSratio[8] = { 320, 210, 155, 140, 130, 120, 110, 105 };
 const uint8_t overRMScntMAX[8] = { 2, 4, 6, 7, 8, 9, 11, 12 };
 //bao ve ngăn mach
+//muc 0 = ngan mach cung, cat ngay sau 1 mau (1 mau dong = 150us)
 const uint16_t currentADCMAXDIS[SHORT_LEVEL_NUM] = { 340, 290, 275, 250, 220 };
 uint16_t currentADCMAX[SHORT_LEVEL_NUM] = { 0 };
-uint8_t shortCntMAX[SHORT_LEVEL_NUM] = { 2, 4, 6, 8, 12 };
+uint8_t shortCntMAX[SHORT_LEVEL_NUM] = { 1, 3, 4, 5, 8 };
+//che do charge giu nguyen nhu cu, muc 0 trung voi muc 1 (330/3)
 const uint16_t currentADCMAXCHARGE[SHORT_LEVEL_NUM] = { 330, 330, 290, 280, 260 };
-const uint8_t shortCntMAXDIS[SHORT_LEVEL_NUM] = { 2, 4, 6, 8, 12 };
+const uint8_t shortCntMAXDIS[SHORT_LEVEL_NUM] = { 1, 3, 4, 5, 8 };
 const uint8_t shortCntMAXCHARGE[SHORT_LEVEL_NUM] = { 3, 3, 6, 9, 15 };
 uint8_t overSHORTcnt[SHORT_LEVEL_NUM];
+volatile uint8_t shortFastConfirm = 0;
+volatile uint8_t shortConfirm = 0;
+//cat PWM cau H va push pull ngay trong ngat, khong cho main loop
+static void shortCutNow(void) {
+	TRDOER1 = 0xFF;		//ngat output TRD
+	P1_bit.no7 = 0;		//trang thai chan an toan giong PWMcontrol(0)
+	P1_bit.no5 = 1;
+	P1_bit.no2 = 1;
+	P1_bit.no3 = 0;
+	if (shortFastConfirm == 0)
+		SD_PP = 0;		//che do sac: tat push pull. Che do xa: giu push pull de retry nhanh (main tat khi chot loi)
+	outputShortFlag = 1;
+	shortConfirm = 0;
+	memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
+}
 //bve AQ yếu
 uint16_t vbatMIN = 1920;
 uint16_t HVflt;
@@ -91,6 +110,7 @@ static void __near r_adc_interrupt(void)
 {
     /* Start user code. Do not edit comment generated here */
 	uint8_t shortCnt;
+	uint16_t confirmADC;
 	uint32_t guess = 0;
 	uint8_t iterations = 0;
 	static uint16_t threeTimeVppCnt = 0, vppSum = 0;
@@ -187,6 +207,27 @@ static void __near r_adc_interrupt(void)
 		ADS = Vbat_data.channel;
 		break;
 	case 18: //150ms 1 lần lấy mẫu
+		if (shortConfirm) {
+			//mau xac nhan ngan mach muc 0 (moi mau cach nhau 50us): khong dua vao RMS / mang luu / bo dem muc 1-4
+			confirmADC = (ADCR >> 6);
+			if (confirmADC > 512)
+				confirmADC = (confirmADC - 512);
+			else
+				confirmADC = (512 - confirmADC);
+			if (confirmADC >= currentADCMAX[0]) {
+				shortConfirm--;
+				if (shortConfirm == 0) {
+					shortCutNow();	//du SHORT_CONFIRM_SAMPLES mau lien tiep deu >= nguong -> ngan mach that
+				} else {
+					ADS = out_curr_data.channel;	//con mau can xac nhan: giu kenh dong
+					break;
+				}
+			} else {
+				shortConfirm = 0;	//mau khong dat -> xung ngan (nap tu AC/DC), bo
+			}
+			ADS = HV_data.channel;
+			break;
+		}
 		out_curr_data.ADC = (ADCR >> 6);
 		if (out_curr_data.ADC > 512)
 			out_curr_data.ADC = (out_curr_data.ADC - 512);
@@ -206,7 +247,9 @@ static void __near r_adc_interrupt(void)
 		//LPF(out_curr_data.ADC, &currentAve, 1, 4);
 		//diff = (int32_t)out_curr_data.ADC - (int32_t)(currentAve);            // Tinh hieu
 		currentAve = out_curr_data.ADC;
-		for (shortCnt = 0; shortCnt < SHORT_LEVEL_NUM; shortCnt++) {
+		//che do xa: muc 0 dung xac nhan nhanh 50us (loc xung nap tu ngan cua nguon AC/DC), muc 1-4 dem mau nhu cu
+		for (shortCnt = (shortFastConfirm ? 1 : 0); shortCnt < SHORT_LEVEL_NUM;
+				shortCnt++) {
 			if (out_curr_data.ADC >= currentADCMAX[shortCnt])
 				overSHORTcnt[shortCnt]++;
 			else {
@@ -214,17 +257,13 @@ static void __near r_adc_interrupt(void)
 					overSHORTcnt[shortCnt]--;
 			}
 			if (overSHORTcnt[shortCnt] >= shortCntMAX[shortCnt]) {
-				TRDOER1 = 0xFF;
-				P1_bit.no7 = 0;
-				P1_bit.no5 = 1;
-				P1_bit.no2 = 1;
-				P1_bit.no3 = 0;
-				SD_PP = 0;
-				outputShortFlag = 1;
-				memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
+				shortCutNow();
 				break;
 			}
 		}
+		if (shortFastConfirm && (outputShortFlag == 0)
+				&& (out_curr_data.ADC >= currentADCMAX[0]))
+			shortConfirm = SHORT_CONFIRM_SAMPLES;	//do lai kenh dong o cac khe ADC ke tiep
 		//calcu RMS current output
 		out_curr_data.sum += out_curr_data.ADC * out_curr_data.ADC;
 		if (out_curr_data.counter < 132) {
@@ -260,7 +299,10 @@ static void __near r_adc_interrupt(void)
 			}
 		}
 		//check output short circuit
-		ADS = HV_data.channel;
+		if (shortConfirm)
+			ADS = out_curr_data.channel;	//khe ke tiep do lai dong de xac nhan
+		else
+			ADS = HV_data.channel;
 		break;
 	default:
 		ADS = Vbat_data.channel;

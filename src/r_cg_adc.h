@@ -198,6 +198,9 @@ extern uint8_t shortCntMAX[SHORT_LEVEL_NUM];
 extern uint16_t currentADCMAX[SHORT_LEVEL_NUM];
 extern uint16_t vbatMIN;
 extern uint8_t overSHORTcnt[SHORT_LEVEL_NUM];
+//muc 0 che do xa: mau dau >= nguong thi do lai kenh dong o SHORT_CONFIRM_SAMPLES khe ADC ke tiep (moi khe 50us), cat khi tat ca deu >= nguong
+extern volatile uint8_t shortFastConfirm;	//main dat: 1 = xa (dung xac nhan nhanh), 0 = sac (dem mau nhu cu)
+extern volatile uint8_t shortConfirm;		//ISR dat: so mau xac nhan con lai (0 = khong dang xac nhan)
 uint8_t outCurrCheck(uint16_t valueToCompare, uint8_t compareType,
 		uint8_t dataCnt);
 void ADCdataInit(void);

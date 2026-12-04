@@ -73,6 +73,13 @@ uint8_t timeOut10ms = 9;
 uint16_t varCntTest = 0;
 sysDis_t sysDis;
 uint8_t outputShortFlag = 0;
+//retry ngan mach che do xa (tinh theo vong main ~1ms)
+#define SHORT_RETRY_MAX			2		//so lan thu lai ngan trong 1 dot (1 cat dau + 2 thu lai = 3 xung/dot)
+#define SHORT_LATCH_MAX			3		//so dot chot loi 0x04 truoc khi khoa SYS_STOP (3 dot x 3 xung = 9 xung)
+#define SHORT_RETRY_HOLD_MS		5		//giu cau H tat truoc khi thu lai
+#define SHORT_RETRY_QUIET_MS	1000	//khong ngat trong khoang nay thi xoa bo dem retry
+static uint8_t shortRetryCnt = 0, shortLatchCnt = 0;	//shortLatchCnt: so lan chot loi 0x04 (errCnt dung chung nhieu loi nen dem rieng)
+static uint16_t shortRetryHold = 0, shortQuietCnt = 0;
 uint8_t overRMScnt[8];
 sysCharge_t sysCharg;
 uint16_t Dpart = 0;
@@ -97,6 +104,8 @@ void main(void)
     /* Start user code. Do not edit comment generated here */
 	memcpy(currentADCMAX, currentADCMAXCHARGE, sizeof(currentADCMAX));
 	memcpy(shortCntMAX, shortCntMAXDIS, sizeof(shortCntMAX));
+	shortFastConfirm = 0;
+	shortConfirm = 0;
 	BUZZER = 0;
 	RELAY = 0;
 	ON_24V_MCU = 0;
@@ -148,6 +157,9 @@ void main(void)
 				setPowerMCU_ON();
 				if (sysCom.cnt <= 60000) {
 					if (sysCom.cnt == 0) {
+						shortRetryCnt = 0;
+						shortRetryHold = 0;
+						shortQuietCnt = 0;
 						sysDis.state = DIS_WAIT;
 						doneCalcuRMS = 0;
 						outputShortFlag = 0;
@@ -170,6 +182,8 @@ void main(void)
 					memcpy(currentADCMAX, currentADCMAXDIS,
 							sizeof(currentADCMAX));
 					memcpy(shortCntMAX, shortCntMAXDIS, sizeof(shortCntMAX));
+					shortFastConfirm = 1;
+					shortConfirm = 0;
 					outputShortFlag = 0;
 					memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
 					if (sysCom.cnt >= SYS_DELAY_RELAY_DIS)
@@ -258,10 +272,31 @@ void main(void)
 				} else
 					sysDis.underBattVolCnt = 0;
 				// output short circuit protect
+				// output short circuit protect: cat cau H, thu lai toi da SHORT_RETRY_MAX lan (loc dong nap tu), qua so lan thi chot loi
 				if (outputShortFlag) {
-					sysCom.state = SYS_DIS_ERR;
-					sysDis.errCode = 0x04;
-					sysDis.errCnt++;
+					shortQuietCnt = 0;
+					if (shortRetryCnt >= SHORT_RETRY_MAX) {
+						sysDis.PPflag = FALSE;		//ISR giu push pull, chot loi thi tat
+						sysCom.state = SYS_DIS_ERR;
+						sysDis.errCode = 0x04;
+						if (sysDis.errCnt == 0)
+							shortLatchCnt = 0;		//errCnt ve 0 (sau sac) thi dem lai tu dau
+						sysDis.errCnt++;
+						if (++shortLatchCnt >= SHORT_LATCH_MAX)
+							sysDis.errCnt = 4;		//du so dot: ep khoa SYS_STOP o SYS_DIS_ERR
+					} else {
+						if (shortRetryHold < SHORT_RETRY_HOLD_MS)
+							shortRetryHold++;	//giu co de PWMcontrol(0) dung sach cau H
+						else {
+							shortRetryHold = 0;
+							shortRetryCnt++;
+							outputShortFlag = 0;	//PWMcontrol tu khoi dong lai cau H
+						}
+					}
+				} else if (shortQuietCnt < SHORT_RETRY_QUIET_MS) {
+					shortQuietCnt++;
+				} else {
+					shortRetryCnt = 0;
 				}
 				//low PP voltage
 				if (checkPP(sysDis.checkPPflag) == TRUE) {
@@ -364,6 +399,8 @@ void main(void)
 								sizeof(currentADCMAX));
 						memcpy(shortCntMAX, shortCntMAXCHARGE,
 								sizeof(shortCntMAX));
+						shortFastConfirm = 0;
+						shortConfirm = 0;
 						outputShortFlag = 0;
 						sysCharg.errCode = 0;
 						memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
@@ -479,6 +516,8 @@ void main(void)
 					memcpy(currentADCMAX, currentADCMAXDIS,
 							sizeof(currentADCMAX));
 					memcpy(shortCntMAX, shortCntMAXDIS, sizeof(shortCntMAX));
+					shortFastConfirm = 1;
+					shortConfirm = 0;
 					outputShortFlag = 0;
 					memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
 					sysCharg.timeOnline.day = 0;
@@ -625,7 +664,8 @@ void main(void)
 				}
 				pushButtonCheck(&(sysDis.pushButton)); 		//check push button
 				lineInCheck(&sysCharg.lineFlag);
-				PPcontrol(outputShortFlag ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull
+				//ISR ngan mach da tat PP, khong bat lai khi state chua chuyen sang ERR
+				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)) ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull (SYS_DIS: giu push pull khi retry)
 				RELAYcontrol(sysDis.relayFlag); 		// control ON/OFF relay
 				phaseCalcu(HV_data.RMS);			//calcu phase for PWM adjust
 				//setDataOut();				//set data to arr to read out by UART
