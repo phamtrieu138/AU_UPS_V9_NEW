@@ -59,6 +59,9 @@ Global variables and functions
 ***********************************************************************************************************************/
 /* Start user code for global. Do not edit comment generated here */
 uint8_t TAU0_2flag = 0;
+#ifdef CURR_DIAG
+volatile uint16_t dgTick = 0;		//dem nhip TAU0 ch2 (50us), do thoi gian vong main
+#endif
 extern sysCommon_t sysCom;
 /* End user code. Do not edit comment generated here */
 
@@ -97,6 +100,9 @@ static void __near r_tau0_channel2_interrupt(void)
 {
     /* Start user code. Do not edit comment generated here */
 	R_ADC_Start();
+#ifdef CURR_DIAG
+	dgTick++;
+#endif
 	sysClockRun();
 	if (TAU0_2flag)
 		TAU0_2flag--;
@@ -158,11 +164,17 @@ void outVoltageSet(uint16_t RMS) {
 		outVoltage = RMS;
 }
 void phaseCalcu(uint16_t VPP) {
-	phase = ((uint32_t) outVoltage * (uint32_t) outVoltage * 5000 / VPP / VPP);
-	if (phase < 1000)
-		phase = 1000;
-	if (phase > 4200)
-		phase = 4200;
+	uint32_t tmp;
+	//tinh vao bien tam roi kep, chi ghi phase 1 lan (ngat TRD doc phase). VPP = 0 (push pull tat): chia 0 -> dat max
+	if (VPP == 0)
+		tmp = 4200;
+	else
+		tmp = (uint32_t) outVoltage * (uint32_t) outVoltage * 5000 / VPP / VPP;
+	if (tmp < 1000)
+		tmp = 1000;
+	if (tmp > 4200)
+		tmp = 4200;
+	phase = (uint16_t) tmp;
 }
 uint8_t PWMcontrol(uint8_t PWMflag) {
 	static uint8_t PWMstate = 1;

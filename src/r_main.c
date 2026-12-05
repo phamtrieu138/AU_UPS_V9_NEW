@@ -38,6 +38,7 @@ Includes
 #include "r_cg_wdt.h"
 /* Start user code for include. Do not edit comment generated here */
 #include <string.h>
+#include "r_log.h"
 /* End user code. Do not edit comment generated here */
 #include "r_cg_userdefine.h"
 
@@ -45,10 +46,14 @@ Includes
 Pragma directive
 ***********************************************************************************************************************/
 /* Start user code for pragma. Do not edit comment generated here */
-uint8_t dataUartOut[20];
+#ifdef CURR_DIAG
+#define UART_CH			16		//khung chan doan: kenh dong + thoi gian vong main / ISR ADC (tools/curr_diag.py)
+#else
+#define UART_CH			14		//so kenh int16 trong khung UART (SerialPlot)
+#endif
+#define UART_PERIOD_MS	500		//chu ky gui khung (vong main 1ms)
+uint8_t dataUartOut[2 + 2 * UART_CH];
 void uartSendData(void);
-extern uint16_t trieuHV;
-extern uint16_t currentAve;
 extern uint16_t phase;
 /* End user code. Do not edit comment generated here */
 
@@ -59,12 +64,7 @@ Global variables and functions
 //uint16_t uartCnt = 0;
 //extern uint8_t dataOut[16];
 //variants of ADC
-extern uint8_t vbattRMSsave[100], vbattRMSsaveCnt;
-extern uint8_t vbattAVEsave[45], vbattAVEsaveCnt;
-extern uint8_t currentRMSsave[100], currRMSsaveCnt, doneCalcuRMS;
-extern uint8_t currentAVEsave[45], currAVEsaveCnt;
-extern uint8_t currentADCsave[5], currADCsaveCnt;
-extern uint8_t vppAVEsave[45], vppAVEsaveCnt;
+extern uint8_t doneCalcuRMS;
 extern analogData_t HV_data, Vbat_data, out_curr_data;
 //variants of uart
 extern uint8_t RXdataReceiver;
@@ -82,10 +82,47 @@ static uint8_t shortRetryCnt = 0, shortLatchCnt = 0;	//shortLatchCnt: so lan cho
 static uint16_t shortRetryHold = 0, shortQuietCnt = 0;
 uint8_t overRMScnt[8];
 sysCharge_t sysCharg;
-uint16_t Dpart = 0;
-float Ipart = 0;
-uint8_t timeOfChargeState = 15, SOC = 1;
+static int32_t chargeIacc = 0;		//khau I cua PI nap, nhan 6 (I = chargeIacc/6), kep [0, DUTY_DEC_MAX*6]
+//nhiet do (cam bien trong MCU, chi do khi SYS_CHARGE)
+extern volatile uint8_t adcTempMode;
+extern volatile uint32_t tempAvgSum;
+extern volatile uint8_t tempNew;
+static int32_t tempFilt = 0;		//ADC x 256, IIR 1/16
+static int32_t tempSlow = 0;		//ADC x 256 x 2048, IIR 1/2048 (~20 phut) chi dung cho bu nhiet
+static uint8_t tempValid = 0;
+#ifdef TEMP_TEST_OVERRIDE
+volatile int8_t tempTestC = 0;
+volatile uint8_t tempTestValid = 0;
+#endif
+#ifdef TEST_FORCE_FLOAT
+volatile uint8_t testKpDiv = 8, testKiDiv = 12;		//test: chinh PI qua UART E3/E4
+volatile uint8_t testPIreset = 0;
+#undef PI_KP_DIV
+#undef PI_KI_DIV
+#define PI_KP_DIV	((int16_t) testKpDiv)
+#define PI_KI_DIV	((int32_t) testKiDiv)
+volatile uint8_t testForceState = 2;
+#endif
+//tu xa: dem tai nho on dinh va ap thap lien tuc (ms)
+static uint32_t autoDisLightMs = 0, autoDisLowVMs = 0;
+uint8_t timeOfChargeState = ABS_TIME_20MIN, SOC = 1;
 static uint8_t overCurrentCnt = 0;
+#ifdef CURR_DIAG
+//chan doan kenh dong (r_cg_adc_user.c chot moi cua so DG_WIN mau, d = raw - CURR_ZERO_ADC)
+extern volatile int32_t dgWinSum;
+extern volatile uint32_t dgWinSq;
+extern volatile uint8_t dgNew;
+static int32_t dgPSum = 0;				//cong don trong 1 chu ky UART (500ms ~ 25 cua so)
+static uint32_t dgPSq = 0;
+static uint16_t dgPWin = 0;
+extern volatile uint16_t dgTick;		//r_cg_timer_user.c: +1 moi 50us
+extern volatile uint32_t dgIsrSum;		//r_cg_adc_user.c: thoi gian ISR ADC (clock)
+extern volatile uint16_t dgIsrN, dgIsrMax;
+static uint16_t dgLoopT0 = 0, dgLastStart = 0;
+static uint32_t dgPTicks = 0, dgPWorkSum = 0;	//trong 1 chu ky UART: tong nhip 50us, tong nhip xu ly
+static uint16_t dgPLoops = 0, dgPWorkMax = 0;
+static void currDiagTask(void);
+#endif
 void disSOCCalcu(unsigned char *state);
 boolean checkPP(boolean checkEnable);
 battMin_t battMinCal;
@@ -117,6 +154,17 @@ void main(void)
 	sysCom.stateOld = SYS_STARTUP;
 	while (1U) {
 		if (checkTAU0_2flag() == 0) {
+#ifdef CURR_DIAG
+			dgLoopT0 = dgTick;		//do vong main: chu ky giua 2 lan bat dau, thoi gian xu ly den setTAU0_2flag
+			dgPTicks += (uint16_t) (dgLoopT0 - dgLastStart);
+			dgLastStart = dgLoopT0;
+			if (dgPLoops < 65000)
+				dgPLoops++;
+#endif
+			currRmsUpdate();		//RMS dong (can bac 2) tinh o day, khong trong ISR ADC
+#ifdef CURR_DIAG
+			currDiagTask();
+#endif
 			uartSendData();
 			R_WDT_Restart();
 			switch (sysCom.state) {
@@ -132,7 +180,7 @@ void main(void)
 					if (varCntTest > 350)
 						timeOfChargeState = 0;
 					else
-						timeOfChargeState = 15; //15 v9.1.0
+						timeOfChargeState = ABS_TIME_20MIN; //15 v9.1.0, 12 (4h) tu v9.2.2
 					clearTestCheck();
 					sysCom.state = SYS_INIT;
 				}
@@ -391,8 +439,7 @@ void main(void)
 				if (sysCom.cnt < SYS_DELAY_RELAY_CHARGE) {
 					if (sysCom.cnt == 1) {
 						doneCalcuRMS = 0;
-						Dpart = 0;
-						Ipart = 0;
+						chargePIreset();
 						memset(overRMScnt, 0, 7);
 						memset(overRMScnt, 0, 7);
 						memcpy(currentADCMAX, currentADCMAXCHARGE,
@@ -440,50 +487,50 @@ void main(void)
 							&& (sysCharg.lineFlag == 0))
 						sysCom.state = SYS_DIS;
 				}
+#ifdef TEST_FORCE_FLOAT
+				//test: ep chargeState = testForceState (mac dinh 2 float; UART AA BB CC DD E2 <n>, n > 2 = chay binh thuong)
+				if (testPIreset) {		//doi he so PI qua UART -> reset khau I
+					testPIreset = 0;
+					chargePIreset();
+				}
+				if ((testForceState <= 2) && (sysCharg.chargeState != testForceState)) {
+					sysCharg.chargeState = testForceState;
+					sysCharg.timeStartState1 = sysCom.clock.per20minutes;	//khong reset PI: ramp nhu chuyen state that
+				}
+#endif
 				switch (sysCharg.chargeState) {
-				case 0:			//charge const power state
+				case 0:			//charge const power state (bulk, nap max)
 					sysCom.ledState = LED_CHARGE;
 					sysCharg.floatVoltageSet = 3300;
 					if (Vbat_data.longRMS < 2484)
 						SOC = 1;
 					else if (Vbat_data.longRMS < 2600)
 						SOC = 2;
-					else if (Vbat_data.longRMS < 2900)
+					else if (Vbat_data.longRMS < (vAbsSet() - VABS_ENTRY_MARGIN))	//nguong vao hap thu theo bu nhiet (cu: 2900)
 						SOC = 3;
 					else {
 						sysCharg.timeStartState1 = sysCom.clock.per20minutes;
-						sysCharg.chargeState = 1;
-						Dpart = 0;
-						Ipart = 0;
+						sysCharg.chargeState = 1;	//I = 0 tu bulk, ramp tu Vbat: chuyen khong giat
 					}
 					break;
-				case 1:		//charge high const voltage state
+				case 1:		//hap thu / can bang: Vabs(T) trong timeOfChargeState x 20 phut
 					SOC = 4;
 					sysCom.ledState = LED_CHARGE;
-					sysCharg.floatVoltageSet = 3000;
+					sysCharg.floatVoltageSet = vAbsSet();	//cu: 3000 co dinh
 					sysCharg.timeOnline.day = 0;
 					sysCharg.timeOnline.minute = 0;
-					if (sysCharg.timeStartState1
-							< (0xFFFF - timeOfChargeState)) {
-						if (sysCom.clock.per20minutes
-								>= (sysCharg.timeStartState1 + timeOfChargeState)) {
-							sysCharg.chargeState = 2;
-						}
-					} else {
-						if (sysCom.clock.per20minutes
-								>= (30 - (0xFFFF - sysCharg.timeStartState1))) {
-							sysCharg.chargeState = 2;
-							Dpart = 0;
-							Ipart = 0;
-						}
+					//per20minutes quan 65535 -> 0 nhu uint16 nen phep tru khong dau dung ca khi tran
+					if ((uint16_t) (sysCom.clock.per20minutes - sysCharg.timeStartState1)
+							>= timeOfChargeState) {
+						sysCharg.chargeState = 2;	//khong reset PI: ramp ap dat xuong float
 					}
 					break;
 				case 2:	//charge floating voltage state
 					SOC = 5;
 					sysCom.ledState = LED_FULLCHARGE;
-					sysCharg.floatVoltageSet = 2730;
-					//check if charge over 30 days
-					if (sysCharg.timeOnline.day < 30)
+					sysCharg.floatVoltageSet = vFloatSet();	//cu: 2730 co dinh
+					//sau AUTO_DIS_PERIOD_DAY ngay float lien tuc thi tu xa (cu: 30 ngay)
+					if (sysCharg.timeOnline.day < AUTO_DIS_PERIOD_DAY)
 						timeOnlineContinuos();
 					else {
 						sysCom.state = SYS_AUTO_DIS;
@@ -493,9 +540,12 @@ void main(void)
 				}
 				//PI to conftrol float voltage
 				chargeVolADJ(sysCharg.floatVoltageSet);
-				//reset chargeState if Vbat<26.5 over 60s
+				//reset chargeState if Vbat < Vfloat(T) - 80 over 60s (cu: 2650 co dinh, sat float khi nong)
+#ifdef TEST_FORCE_FLOAT
+				sysCharg.resetChargCnt = 0;
+#endif
 				if (sysCharg.resetChargCnt < 60000) {
-					if (Vbat_data.longRMS < 2650)
+					if (Vbat_data.longRMS < (vFloatSet() - VRESET_MARGIN))
 						sysCharg.resetChargCnt++;
 					else
 						sysCharg.resetChargCnt = 0;
@@ -512,6 +562,8 @@ void main(void)
 					sysDis.PWMflag = FALSE;
 					sysDis.checkPPflag = FALSE;
 					sysDis.underBattVolCnt = 0;
+					autoDisLightMs = 0;
+					autoDisLowVMs = 0;
 					memset(overRMScnt, 0, 7);
 					memcpy(currentADCMAX, currentADCMAXDIS,
 							sizeof(currentADCMAX));
@@ -573,17 +625,36 @@ void main(void)
 					} else {
 						sysDis.PWMflag = TRUE;
 					}
-					if (sysCharg.timeOnline.day >= 1) {
+					//tran thoi gian xa AUTO_DIS_MAX_MIN (cu: 1 ngay)
+					if (((uint32_t) sysCharg.timeOnline.day * 1440
+							+ sysCharg.timeOnline.minute) >= AUTO_DIS_MAX_MIN) {
+						logAutoDisEnd(LOG_AD_TIME);
 						backToChargeSystem();
 						break;
-					} else                 // QUA 1 NGAY
+					} else
 					{
 						timeOnlineContinuos();
-						// kiem tra AQ yeu
-						if (Vbat_data.longRMS < 2250) {
+						//tai nho on dinh AUTO_DIS_SETTLE_MS (cua chay thi bo qua dien ap) + ap thap lien tuc AUTO_DIS_END_MS
+						if (out_curr_data.RMS < AUTO_DIS_LIGHT_LOAD) {
+							if (autoDisLightMs < AUTO_DIS_SETTLE_MS)
+								autoDisLightMs++;
+						} else
+							autoDisLightMs = 0;
+						if ((autoDisLightMs >= AUTO_DIS_SETTLE_MS)
+								&& (Vbat_data.longRMS < AUTO_DIS_VEND)) {
+							if (++autoDisLowVMs >= AUTO_DIS_END_MS) {
+								logAutoDisEnd(LOG_AD_VEND);
+								backToChargeSystem();
+								break;
+							}
+						} else
+							autoDisLowVMs = 0;
+						// kiem tra AQ yeu, bat ke tai (cu: 2250)
+						if (Vbat_data.longRMS < AUTO_DIS_VMIN_LOAD) {
 							if (sysDis.underBattVolCnt < 2000) {
 								sysDis.underBattVolCnt++;
 							} else {
+								logAutoDisEnd(LOG_AD_VMIN);
 								backToChargeSystem();
 							}
 						} else
@@ -602,6 +673,7 @@ void main(void)
 								}
 								if (overRMScnt[overCurrentCnt]
 										>= overRMScntMAX[overCurrentCnt]) {
+									logAutoDisEnd(LOG_AD_OVERLOAD);
 									backToChargeSystem();
 								}
 							}
@@ -612,6 +684,7 @@ void main(void)
 							outputShortFlag = 0;
 							sysDis.PPflag = FALSE;
 							sysDis.PWMflag = FALSE;
+							logAutoDisEnd(LOG_AD_SHORT);
 							backToChargeSystem();
 						}
 					}
@@ -624,8 +697,10 @@ void main(void)
 					sysCharg.timeOnline.day = 0;
 					sysCharg.timeOnline.minute = 0;
 				} else {
-					if (checkPP(sysDis.checkPPflag) == TRUE)
+					if (checkPP(sysDis.checkPPflag) == TRUE) {
+						logAutoDisEnd(LOG_AD_PP);
 						backToChargeSystem();
+					}
 				}
 				break;
 			case SYS_CHARGE_ERR:
@@ -668,7 +743,9 @@ void main(void)
 				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)) ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull (SYS_DIS: giu push pull khi retry)
 				RELAYcontrol(sysDis.relayFlag); 		// control ON/OFF relay
 				phaseCalcu(HV_data.RMS);			//calcu phase for PWM adjust
-				//setDataOut();				//set data to arr to read out by UART
+				//SYS_CHARGE khong dung HV: ADC do cam bien nhiet thay khe HV. Roi SYS_CHARGE thi doc HV lai ngay
+				adcTempMode = (sysCom.state == SYS_CHARGE) ? 1 : 0;
+				tempUpdate();
 				if (sysCom.state != sysCom.stateOld) {
 					sysCom.stateOld = sysCom.state;
 					sysCom.cnt = 0;
@@ -684,10 +761,20 @@ void main(void)
 			 dataOut[3] = (out_curr_data.RMS % 10) / 1 + 48;
 			 R_UART0_Send(dataOut, 4);
 			 }*/
+			logTask();			//log loi vao data flash (chay nen, moi vong 1ms)
 			PWMcontrol(outputShortFlag ? FALSE : sysDis.PWMflag);			//control ON/OFF-adjust duty PWM
+#ifdef CURR_DIAG
+			{
+				uint16_t w = (uint16_t) (dgTick - dgLoopT0);
+				dgPWorkSum += w;
+				if (w > dgPWorkMax)
+					dgPWorkMax = w;
+			}
+#endif
 			setTAU0_2flag();
 		}
-		__halt();
+		if (!logBusy())
+			__halt();			//dang chay lenh data flash thi khong HALT, de logTask goi PFDL_Handler
 	}
 	/* End user code. Do not edit comment generated here */
 }
@@ -707,6 +794,7 @@ void R_MAIN_UserInit(void)
 	R_ADC_Set_OperationOn();
 	R_UART0_Start();
 	R_UART0_Receive(&RXdataReceiver, 1);
+	logInit();			//mo PFDL, quet data flash (log loi)
 	EI();
 	/* End user code. Do not edit comment generated here */
 }
@@ -751,34 +839,126 @@ boolean checkPP(boolean checkEnable) {
 		PPCheckCnt = 0;
 	return resultTemp;
 }
+static uint16_t vSetRamp = 0;		//ap dat sau ramp (10mV), 0 = chua khoi tao (lay tu Vbat)
+//vao SYS_CHARGE: nap max (TDR03 = 0, I = 0) de mach nap khoi dong duoc (TDR03 = 0x320 thi mach nap khong len),
+//ap dat ramp tu Vbat hien tai roi PI tang TDR03 dan
+void chargePIreset(void) {
+	chargeIacc = 0;
+	vSetRamp = 0;
+	setDutyDEC(0);
+}
+//PI nap: duty giam nap = err/PI_KP_DIV + I, I += err/PI_KI_DIV moi 100ms (8/12, cu 2/6 dao dong o 29.9V)
+//err > 0: ap cao -> tang duty (giam nap). Khau I kep [0, DUTY_DEC_MAX] chong bao hoa, khong ep kieu float am
+//Ap dat doi (chuyen state, bu nhiet) thi ramp VSET_RAMP_STEP moi 100ms, khong nhay bac
 uint8_t chargeVolADJ(uint16_t volSet) {
 	static uint16_t timeADJ = 0;
-	uint16_t errFloat;
+	int16_t err;
+	int32_t duty;
 	if (volSet >= 3300) {
-		setDutyDEC(0x00);
+		setDutyDEC(0x00);		//bulk: nap max
+		chargeIacc = 0;
+		vSetRamp = 0;			//ra bulk: ramp tu Vbat luc do
 	} else {
 		if (timeADJ < 100)
 			timeADJ++;
 		else {
 			timeADJ = 0;
-			if (Vbat_data.RMS < volSet) {
-				errFloat = volSet - Vbat_data.RMS;
-				Dpart = errFloat / 2;
-				Ipart -= ((float) errFloat) / 6;
-				if (Ipart > Dpart)
-					setDutyDEC((uint16_t) Ipart - Dpart);
-				else
-					setDutyDEC(0);
-			} else {
-				errFloat = Vbat_data.RMS - volSet;
-				Dpart = errFloat / 2;
-				Ipart += (float) errFloat / 6;
-				Dpart += (uint16_t) Ipart;
-				setDutyDEC(Dpart);
-			}
+			if (vSetRamp == 0)
+				vSetRamp = Vbat_data.RMS;
+			if (vSetRamp + VSET_RAMP_STEP < volSet)
+				vSetRamp += VSET_RAMP_STEP;
+			else if (vSetRamp > volSet + VSET_RAMP_STEP)
+				vSetRamp -= VSET_RAMP_STEP;
+			else
+				vSetRamp = volSet;
+			err = (int16_t) Vbat_data.RMS - (int16_t) vSetRamp;
+			chargeIacc += err;
+			if (chargeIacc < 0)
+				chargeIacc = 0;
+			else if (chargeIacc > ((int32_t) DUTY_DEC_MAX * PI_KI_DIV))
+				chargeIacc = (int32_t) DUTY_DEC_MAX * PI_KI_DIV;
+			duty = err / PI_KP_DIV + chargeIacc / PI_KI_DIV;
+			if (duty < 0)
+				duty = 0;
+			else if (duty > DUTY_DEC_MAX)
+				duty = DUTY_DEC_MAX;
+			setDutyDEC((uint16_t) duty);
 		}
 	}
 	return 1;
+}
+//goi moi vong main: lay mau nhiet moi tu ISR (tong 4096 mau ADC ~0.6s), loc IIR 1/16 (~10s, UART/log)
+//va loc cham IIR 1/2048 (2048 x 0.6s ~ 20 phut) cho bu nhiet: bo qua nong/nguoi ngan han cua board
+void tempUpdate(void) {
+	uint32_t sum;
+	int32_t x;
+	if (tempNew == 0)
+		return;
+	DI();
+	sum = tempAvgSum;
+	tempNew = 0;
+	EI();
+	x = (int32_t) (sum >> 4);		//= ADC trung binh x 256
+	if ((x < ((int32_t) TEMP_ADC_MIN << 8)) || (x > ((int32_t) TEMP_ADC_MAX << 8))) {
+		tempValid = 0;				//loi cam bien -> dung TEMP_DEFAULT_X10
+		return;
+	}
+	if (tempValid == 0) {
+		tempFilt = x;				//mau dau: nap thang
+		tempSlow = x << TEMP_SLOW_SHIFT;
+		tempValid = 1;
+	} else {
+		tempFilt += (x - tempFilt) / 16;
+		tempSlow += ((x << TEMP_SLOW_SHIFT) - tempSlow) / (1L << TEMP_SLOW_SHIFT);	//x <= 300 x 2^19 < 2^31
+	}
+}
+//ADC x 256 -> nhiet do x10 (do C): T = 25 + (ADC25 - adc) x 1.357
+static int16_t tempAdcToX10(int32_t adc256) {
+	return (int16_t) (250 + (((int32_t) TEMP_ADC25 * 256 - adc256) * 13570) / 256000);
+}
+//nhiet do x10 (do C): T = 25 + (ADC25 - adc) x 1.357
+int16_t battTempX10(void) {
+#ifdef TEMP_TEST_OVERRIDE
+	if (tempTestValid)
+		return (int16_t) tempTestC * 10;
+#endif
+	if (tempValid == 0)
+		return TEMP_DEFAULT_X10;
+	return tempAdcToX10(tempFilt);
+}
+//nhiet do x10 dung cho bu nhiet: loc cham ~20 phut + tre TEMP_COMP_HYST_X10 (chong nhay 1 bac 10mV o bien lam tron)
+//T gia lap qua UART (E1) ap dung ngay, khong qua loc/tre
+int16_t battTempCompX10(void) {
+	static int16_t tHold = TEMP_DEFAULT_X10;
+	int16_t t;
+#ifdef TEMP_TEST_OVERRIDE
+	if (tempTestValid)
+		return (int16_t) tempTestC * 10;
+#endif
+	if (tempValid == 0)
+		return TEMP_DEFAULT_X10;
+	t = tempAdcToX10(tempSlow >> TEMP_SLOW_SHIFT);
+	if ((t >= tHold + TEMP_COMP_HYST_X10) || (t <= tHold - TEMP_COMP_HYST_X10))
+		tHold = t;
+	return tHold;
+}
+//ap dat bu nhiet: V = V25 - k x (T - 25), T kep [10, 40] do C, k = kx10/10 (don vi 10mV/do)
+uint16_t tempCompVol(uint16_t v25, uint8_t kx10) {
+	int16_t t = battTempCompX10();
+	if (t < TEMP_COMP_MIN_X10)
+		t = TEMP_COMP_MIN_X10;
+	else if (t > TEMP_COMP_MAX_X10)
+		t = TEMP_COMP_MAX_X10;
+	return (uint16_t) ((int16_t) v25 - (int16_t) (((int32_t) kx10 * (t - TCOMP_REF_X10)) / 100));
+}
+//ap hap thu/can bang: he so -5mV/cell/do theo datasheet da du ha ap khi nong
+uint16_t vAbsSet(void) {
+	return tempCompVol(VABS_25C, TCOMP_ABS_X10);
+}
+uint16_t vFloatSet(void) {
+	if (timeOfChargeState == 0)	//test mode (P1.0 = 0 luc khoi dong hoac UART AA BB CC DD EE): float co dinh 27.3V, khong bu nhiet
+		return VFLOAT_25C;
+	return tempCompVol(VFLOAT_25C, TCOMP_FLOAT_X10);
 }
 void disSOCCalcu(unsigned char *state) {
 	unsigned char *socState;
@@ -803,27 +983,143 @@ void disSOCCalcu(unsigned char *state) {
 		break;
 	}
 }
+//khung SerialPlot "Custom Frame": 0xAA + UART_CH x int16 (byteL, byteH) + checksum (tong byte du lieu & 0xFF)
+static void uartPut16(uint8_t ch, uint16_t v) {
+	dataUartOut[1 + 2 * ch] = (uint8_t) v;
+	dataUartOut[2 + 2 * ch] = (uint8_t) (v >> 8);
+}
+#ifdef CURR_DIAG
+//tu tong d, d^2 cua win cua so: off16 = (trung binh - CURR_ZERO_ADC) x 16, sig16 = do lech chuan (bo trung binh) x 16
+static void dgCalc(int32_t sum, uint32_t sq, uint16_t win, int16_t *off16,
+		uint16_t *sig16) {
+	uint32_t n = (uint32_t) win * DG_WIN;
+	int32_t m16, var;
+	uint32_t ms256;
+	if (n == 0) {
+		*off16 = 0;
+		*sig16 = 0;
+		return;
+	}
+	m16 = (sum * 16) / (int32_t) n;						//|sum| <= 512 x 3400 -> x16 < 2^31
+	ms256 = (sq / n) * 256 + ((sq % n) * 256) / n;		//<= 512^2 x 256 < 2^27
+	var = (int32_t) ms256 - m16 * m16;
+	if (var < 0)
+		var = 0;
+	*off16 = (int16_t) m16;
+	*sig16 = isqrt32((uint32_t) var);
+}
+//goi moi vong main: lay cua so moi tu ISR, cong vao tong chu ky UART (500ms)
+static void currDiagTask(void) {
+	int32_t s;
+	uint32_t q;
+	if (dgNew) {
+		DI();
+		s = dgWinSum;
+		q = dgWinSq;
+		dgNew = 0;
+		EI();
+		dgPSum += s;		//dump log lau (> 100 cua so) co the tran: chi la so chan doan
+		dgPSq += q;
+		dgPWin++;
+	}
+}
+//khung chan doan (thay noi dung khung 500ms, cung kich thuoc UART_CH kenh)
+static void currDiagFill(void) {
+	int16_t off16;
+	uint16_t sig16;
+	dgCalc(dgPSum, dgPSq, dgPWin, &off16, &sig16);
+	uartPut16(0, FIRMWARE_VER);
+	uartPut16(1, sysCom.state);
+	uartPut16(2, (uint16_t) off16);			//trung binh do: (raw - CURR_ZERO_ADC) x 16, int16, chu ky 500ms
+	uartPut16(3, sig16);					//nhieu: do lech chuan sau khi bo trung binh x 16 (count)
+	uartPut16(5, out_curr_data.RMS);		//RMS FW dang dung (x100 A)
+	uartPut16(6, (uint16_t) (currZero16 - CURR_ZERO_ADC * 16));	//muc 0 tu bam FW dang dung: (currZero - CURR_ZERO_ADC) x 16
+	uartPut16(7, currZero);					//muc 0 nguyen dung cho ngan mach / RMS / log
+	uartPut16(8, dgPWin);					//so cua so 20ms da cong (~25)
+	uartPut16(13, (uint16_t) ((sysDis.relayFlag ? 1 : 0) | (sysDis.PPflag ? 2 : 0)
+			| (sysDis.PWMflag ? 4 : 0) | (outputShortFlag ? 8 : 0)));
+	//thoi gian: vong main (nhip 50us) va ISR ADC (clock fCLK 16MHz = 1/16 us)
+	{
+		uint32_t is;
+		uint16_t in, im;
+		DI();
+		is = dgIsrSum;
+		in = dgIsrN;
+		im = dgIsrMax;
+		dgIsrSum = 0;
+		dgIsrN = 0;
+		dgIsrMax = 0;
+		EI();
+		uartPut16(9, dgPLoops);										//so vong main trong chu ky
+		uartPut16(10, (uint16_t) dgPTicks);								//so nhip 50us trong chu ky (chu ky vong = kenh 10 / kenh 9)
+		uartPut16(11, dgPLoops ? (uint16_t) (dgPWorkSum * 10 / dgPLoops) : 0);	//xu ly trung binh, nhip 50us x10
+		uartPut16(12, dgPWorkMax);										//xu ly max, nhip 50us
+		uartPut16(14, in ? (uint16_t) (is / in) : 0);					//ISR ADC trung binh (clock)
+		uartPut16(15, im);												//ISR ADC max (clock)
+		dgPTicks = 0;
+		dgPWorkSum = 0;
+		dgPLoops = 0;
+		dgPWorkMax = 0;
+	}
+	dgPSum = 0;
+	dgPSq = 0;
+	dgPWin = 0;
+}
+#endif
+#ifdef UART_FAST_VBAT
+extern volatile uint16_t g_uart0_tx_count;
+#endif
 void uartSendData(void) {
 	static uint16_t demUart = 0;
-	uint16_t firmware = FIRMWARE_VER;
-	if (demUart < 500)
+	uint8_t i, sum;
+#ifdef UART_FAST_VBAT
+	//test: moi vong main 1ms gui 0xAA + [Vbat tuc thoi (1 mau ADC), Vbat.RMS, TDR03, vSetRamp] int16 + checksum = 10 byte
+	uint16_t v;
+	if (logDumping() || g_uart0_tx_count)
+		return;				//dang dump log / khung truoc chua gui xong: bo qua
+	dataUartOut[0] = 0xAA;
+	v = (uint16_t) ((uint32_t) Vbat_data.ADC * 4971 / 1000);
+	uartPut16(0, v);
+	uartPut16(1, Vbat_data.RMS);
+	uartPut16(2, TDR03);
+	uartPut16(3, vSetRamp);
+	sum = 0;
+	for (i = 1; i <= 8; i++)
+		sum += dataUartOut[i];
+	dataUartOut[9] = sum;
+	R_UART0_Send(dataUartOut, 10);
+	return;
+#endif
+	if (logDumping())
+		return;				//dang dump log qua UART
+	if (demUart < UART_PERIOD_MS)
 		demUart++;
 	else {
 		demUart = 0;
 		dataUartOut[0] = 0xAA;
-		dataUartOut[1] = (uint8_t) (firmware);
-		dataUartOut[2] = (uint8_t) (firmware >> 8);
-		dataUartOut[3] = (uint8_t) (Vbat_data.RMS);
-		dataUartOut[4] = (uint8_t) (Vbat_data.RMS >> 8);
-		dataUartOut[5] = (uint8_t) (HV_data.RMS);
-		dataUartOut[6] = (uint8_t) (HV_data.RMS >> 8);
-		dataUartOut[7] = (uint8_t) (out_curr_data.RMS);
-		dataUartOut[8] = (uint8_t) (out_curr_data.RMS >> 8);
-		dataUartOut[9] = (uint8_t) (sysDis.errCode);
-		dataUartOut[10] = (uint8_t) (sysDis.errCode >> 8);
-		dataUartOut[11] = (uint8_t) (timeOfChargeState);
-		dataUartOut[12] = (uint8_t) (timeOfChargeState >> 8);
-		R_UART0_Send(dataUartOut, 13);
+#ifdef CURR_DIAG
+		currDiagFill();
+#else
+		uartPut16(0, FIRMWARE_VER);
+		uartPut16(1, Vbat_data.RMS);
+		uartPut16(2, HV_data.RMS);			//dung yen o SYS_CHARGE (khe HV do nhiet)
+		uartPut16(3, out_curr_data.RMS);
+		uartPut16(4, sysDis.errCode);
+		uartPut16(5, timeOfChargeState);
+		uartPut16(6, sysCharg.chargeState);		//0 bulk / 1 hap thu / 2 float
+		uartPut16(7, TDR03);				//duty giam nap: 0 = nap max, 0x320 = tat
+		uartPut16(8, Vbat_data.longRMS);
+		uartPut16(9, sysCharg.floatVoltageSet);	//ap dat (bulk = 3300)
+		uartPut16(10, (uint16_t) battTempX10());	//nhiet do x10 (int16)
+		uartPut16(11, (uint16_t) (tempFilt >> 4));	//ADC nhiet x16 (de hieu chuan TEMP_ADC25)
+		uartPut16(12, sysCom.state);
+		uartPut16(13, logStatus());			//log: b0 tat ghi (test), b1 LOG_DISABLE, b2 loi flash, b3 dang dump, b4 dang xoa
+#endif
+		sum = 0;
+		for (i = 1; i <= 2 * UART_CH; i++)
+			sum += dataUartOut[i];
+		dataUartOut[1 + 2 * UART_CH] = sum;
+		R_UART0_Send(dataUartOut, 2 + 2 * UART_CH);
 	}
 }
 /* End user code. Do not edit comment generated here */

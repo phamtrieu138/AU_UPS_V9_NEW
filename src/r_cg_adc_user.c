@@ -36,6 +36,7 @@ Includes
 #include "stdlib.h"
 #include "r_cg_port.h"
 #include <string.h>
+#include "r_log.h"
 /* End user code. Do not edit comment generated here */
 #include "r_cg_userdefine.h"
 
@@ -47,6 +48,9 @@ Pragma directive
 #define CURR_SHORT_ADC	300
 //so mau xac nhan ngan mach muc 0 (che do xa) sau mau dau >= nguong, moi mau cach nhau 1 khe ADC = 50us. Tat ca phai >= nguong moi cat
 #define SHORT_CONFIRM_SAMPLES	3
+//cam bien nhiet trong MCU: ADISS = 1, ADS4..0 = 0. Chi do o SYS_CHARGE, thay khe HV (giu nhip dong 150us)
+#define ADS_TEMP_SENSOR			0x80
+#define TEMP_SUM_SAMPLES		4096	//~0.6s
 /* End user code. Do not edit comment generated here */
 
 /***********************************************************************************************************************
@@ -56,13 +60,20 @@ Global variables and functions
 extern uint8_t outputShortFlag;
 extern sysDis_t sysDis;
 analogData_t HV_data, Vbat_data, out_curr_data;
-uint16_t currentAve;
-uint8_t currentRMSsave[100], currRMSsaveCnt = 0, doneCalcuRMS = 0;
-uint8_t currentAVEsave[45], currAVEsaveCnt = 0;
-uint8_t currentADCsave[5], currADCsaveCnt = 0;
-uint8_t vbattRMSsave[100], vbattRMSsaveCnt = 0;
-uint8_t vbattAVEsave[45], vbattAVEsaveCnt = 0;
-uint8_t vppAVEsave[45], vppAVEsaveCnt = 0;
+uint8_t doneCalcuRMS = 0;
+//log loi (r_log.c): ISR chup du lieu ngan mach + vong RMS/Vbat theo chu ky
+volatile int8_t logPre[LOG_PRE_N];		//mau dong co dau (ADC - currZero)/4, vong, dung lai khi logCap != 0
+volatile uint8_t logPreIdx = 0;			//cho ghi ke tiep = mau cu nhat khi da dung
+volatile int8_t logConf[3];				//mau xac nhan muc 0 (50us)
+volatile uint8_t logConfN = 0;
+volatile int8_t logPost[LOG_POST_N];	//mau dong sau khi cat
+volatile uint8_t logPostN = 0;
+volatile uint8_t logCap = 0;			//0: dang ghi vong truoc, 1: dang lay mau sau cat, 2: san sang cho main
+volatile uint8_t logCapLevel, logCapDelay;
+volatile uint16_t logCapTRD, logCapHVpre, logCapHVpost;
+volatile uint16_t logCutTotal = 0, logRejectTotal = 0;	//dem don (tran vong), main lay hieu
+volatile uint8_t logRms[LOG_CYC_N], logVb[LOG_CYC_N], logCycIdx = 0;	//RMS/4 va ma Vbat moi chu ky 20ms
+static uint8_t logOverRun = 0;			//so mau dong lien tiep >= muc thap nhat (do tre bao ve)
 //bao ve qua tai
 const uint16_t overRMSratio[8] = { 320, 210, 155, 140, 130, 120, 110, 105 };
 const uint8_t overRMScntMAX[8] = { 2, 4, 6, 7, 8, 9, 11, 12 };
@@ -78,8 +89,44 @@ const uint8_t shortCntMAXCHARGE[SHORT_LEVEL_NUM] = { 3, 3, 6, 9, 15 };
 uint8_t overSHORTcnt[SHORT_LEVEL_NUM];
 volatile uint8_t shortFastConfirm = 0;
 volatile uint8_t shortConfirm = 0;
-//cat PWM cau H va push pull ngay trong ngat, khong cho main loop
-static void shortCutNow(void) {
+//do nhiet: main dat adcTempMode, ISR cong mau va chot tempAvgSum moi TEMP_SUM_SAMPLES mau
+volatile uint8_t adcTempMode = 0;
+volatile uint32_t tempAvgSum = 0;
+volatile uint8_t tempNew = 0;
+static uint32_t tempSum = 0;
+static uint16_t tempCnt = 0;
+static int32_t currSumD = 0;			//tong dCur trong cua so RMS (de bam muc 0)
+static uint16_t currWinPeak = 0;		//|dCur| lon nhat trong cua so
+uint16_t currZero = CURR_ZERO_ADC;		//muc 0A kenh dong (ADC): DUNG CHUNG cho ngan mach, RMS, log
+int16_t currZero16 = CURR_ZERO_ADC * 16;		//muc 0 x16 (loc)
+static volatile uint32_t currMS = 0;	//tong d^2 (count^2) cua so 133 mau vua xong, ISR chot
+static volatile uint8_t currMSnew = 0;
+#ifdef CURR_DIAG
+//chan doan kenh dong: moi cua so DG_WIN mau (= cua so RMS ~20ms) chot tong d, d^2 (d = raw - CURR_ZERO_ADC)
+//main (currDiagTask) lay va tinh offset / nhieu. Chi doc ADC, khong anh huong bao ve
+volatile int32_t dgWinSum;
+volatile uint32_t dgWinSq;
+volatile uint8_t dgNew = 0;
+volatile uint32_t dgIsrSum = 0;			//thoi gian ISR ADC (clock fCLK): tong, so lan, max. Main doc va xoa
+volatile uint16_t dgIsrN = 0, dgIsrMax = 0;
+static int32_t dgSum = 0;
+static uint32_t dgSq = 0;
+static uint16_t dgCnt = 0;
+#endif
+//cat PWM cau H va push pull ngay trong ngat, khong cho main loop. level: muc bao ve da tac dong (0..4)
+static void shortCutNow(uint8_t level) {
+	logCutTotal++;
+	if (logCap == 0) {				//chup xung nay (xung sau trong dot chi chup khi main da lay xong)
+		logCap = 1;
+		logPostN = 0;
+		logCapLevel = level;
+		logCapDelay = logOverRun;
+		logCapTRD = TRD1;
+		logCapHVpre = HV_data.ADC;
+		logCapHVpost = 0;
+		if (level != 0)
+			logConfN = 0;
+	}
 	TRDOER1 = 0xFF;		//ngat output TRD
 	P1_bit.no7 = 0;		//trang thai chan an toan giong PWMcontrol(0)
 	P1_bit.no5 = 1;
@@ -97,7 +144,6 @@ uint16_t HVflt;
 uint16_t battflt;
 void LPF(uint16_t input, uint16_t *output, uint8_t numerator,
 		uint8_t denominator);
-uint16_t trieuHV;
 /* End user code. Do not edit comment generated here */
 
 /***********************************************************************************************************************
@@ -111,32 +157,16 @@ static void __near r_adc_interrupt(void)
     /* Start user code. Do not edit comment generated here */
 	uint8_t shortCnt;
 	uint16_t confirmADC;
-	uint32_t guess = 0;
-	uint8_t iterations = 0;
-	static uint16_t threeTimeVppCnt = 0, vppSum = 0;
-	static uint16_t threeTimeVbattCnt = 0, vbattSum = 0, saveVbattRMScnt = 0;
+	uint16_t rawADC;
+	int16_t dCur;
+	static uint16_t saveVbattRMScnt = 0;
+#ifdef CURR_DIAG
+	uint16_t isrT0 = TCR02;		//TAU0 ch2 dem xuong 799..0 o fCLK: do thoi gian ISR (clock)
+#endif
 	switch (ADS) {
 	case 1:
 		Vbat_data.ADC = (ADCR >> 6);
 		Vbat_data.sum += Vbat_data.ADC;
-		vbattSum += Vbat_data.ADC;
-		if (threeTimeVbattCnt < 2) {
-			threeTimeVbattCnt++;
-		} else {
-			threeTimeVbattCnt = 0;
-			//save ave value to array = vbatADC * 4
-			if (sysDis.errCode == 0) {
-				if (vbattSum < 3048)
-					vbattAVEsave[vbattAVEsaveCnt] = vbattSum / 12;
-				else
-					vbattAVEsave[vbattAVEsaveCnt] = 0xFE;
-				if (vbattAVEsaveCnt < 44)
-					vbattAVEsaveCnt++;
-				else
-					vbattAVEsaveCnt = 0;
-			}
-			vbattSum = 0;
-		}
 		if (Vbat_data.counter < 15)
 			Vbat_data.counter++;
 		else {
@@ -156,16 +186,6 @@ static void __near r_adc_interrupt(void)
 				Vbat_data.longSum = Vbat_data.longSum / 445;
 				Vbat_data.longRMS = Vbat_data.longSum;
 				Vbat_data.longSum = 0;
-				if (sysDis.errCode == 0) {
-					if (Vbat_data.longSum < 5080) {
-						vbattRMSsave[vbattRMSsaveCnt] = Vbat_data.longSum / 20;
-					} else
-						vbattRMSsave[vbattRMSsaveCnt] = 0xFE;
-					if (vbattRMSsaveCnt < 99)
-						vbattRMSsaveCnt++;
-					else
-						vbattRMSsaveCnt = 0;
-				}
 			}
 		}
 		ADS = out_curr_data.channel;
@@ -173,25 +193,8 @@ static void __near r_adc_interrupt(void)
 	case 2:
 		HV_data.ADC = (ADCR >> 6);
 		HV_data.sum += HV_data.ADC;
-		if (threeTimeVppCnt < 2) {
-			threeTimeVppCnt++;
-			vppSum += HV_data.ADC;
-		} else {
-			threeTimeVppCnt = 0;
-			vppSum += HV_data.ADC;
-			//save ave value to array = 1/4 vppADC
-			if (sysDis.errCode == 0) {
-				if (vppSum < 3048)
-					vppAVEsave[vppAVEsaveCnt] = vppSum / 12;
-				else
-					vppAVEsave[vppAVEsaveCnt] = 0xFE;
-				if (vppAVEsaveCnt < 44)
-					vppAVEsaveCnt++;
-				else
-					vppAVEsaveCnt = 0;
-			}
-			vppSum = 0;
-		}
+		if ((logCap == 1) && (logPostN >= LOG_POST_N - 2))
+			logCapHVpost = HV_data.ADC;	//HV ~1ms sau khi cat
 		LPF(HV_data.ADC, &HVflt, 1, 8);
 		HV_data.RMS = (uint16_t) ((uint32_t) HVflt * 573 / 1000);
 		//HV_data.RMS = (uint16_t)((uint32_t)HVflt* 528 / 1000);
@@ -207,46 +210,65 @@ static void __near r_adc_interrupt(void)
 		ADS = Vbat_data.channel;
 		break;
 	case 18: //150ms 1 lần lấy mẫu
+		//do nhiet: ghi ADS som (truoc phan tinh toan nang) de tu luc chon kenh den lan chuyen doi ke tiep
+		//luon >= tAMP 5us (Renesas TN-RL*-A004C/E), ke ca chu ky tinh can RMS. Cuoi case ghi lai ADS lan nua
+		if (adcTempMode && (shortConfirm == 0))
+			ADS = ADS_TEMP_SENSOR;
 		if (shortConfirm) {
 			//mau xac nhan ngan mach muc 0 (moi mau cach nhau 50us): khong dua vao RMS / mang luu / bo dem muc 1-4
-			confirmADC = (ADCR >> 6);
-			if (confirmADC > 512)
-				confirmADC = (confirmADC - 512);
-			else
-				confirmADC = (512 - confirmADC);
+			dCur = (int16_t) (ADCR >> 6) - (int16_t) currZero;
+			if ((logCap == 0) && (logConfN < 3))
+				logConf[logConfN++] = (int8_t) (dCur >> 2);
+			confirmADC = (uint16_t) ((dCur < 0) ? -dCur : dCur);
 			if (confirmADC >= currentADCMAX[0]) {
 				shortConfirm--;
 				if (shortConfirm == 0) {
-					shortCutNow();	//du SHORT_CONFIRM_SAMPLES mau lien tiep deu >= nguong -> ngan mach that
+					shortCutNow(0);	//du SHORT_CONFIRM_SAMPLES mau lien tiep deu >= nguong -> ngan mach that
 				} else {
 					ADS = out_curr_data.channel;	//con mau can xac nhan: giu kenh dong
 					break;
 				}
 			} else {
 				shortConfirm = 0;	//mau khong dat -> xung ngan (nap tu AC/DC), bo
+				logRejectTotal++;
 			}
 			ADS = HV_data.channel;
 			break;
 		}
-		out_curr_data.ADC = (ADCR >> 6);
-		if (out_curr_data.ADC > 512)
-			out_curr_data.ADC = (out_curr_data.ADC - 512);
-		else
-			out_curr_data.ADC = (512 - out_curr_data.ADC);
-		//save ADC value to array
-		if (sysDis.errCode == 0) {
-			if (out_curr_data.ADC < 508)
-				currentADCsave[currADCsaveCnt] = out_curr_data.ADC >> 1;
-			else
-				currentADCsave[currADCsaveCnt] = 0xFE;
-			if (currADCsaveCnt < 4)
-				currADCsaveCnt++;
-			else
-				currADCsaveCnt = 0;
+		rawADC = (ADCR >> 6);
+		dCur = (int16_t) rawADC - (int16_t) currZero;	//dong co dau quanh muc 0 tu bam: dung chung cho ngan mach, RMS, log
+#ifdef CURR_DIAG
+		{
+			int16_t d = (int16_t) rawADC - CURR_ZERO_ADC;	//chan doan: lech so voi muc danh dinh
+			dgSum += d;
+			dgSq += (uint32_t) ((int32_t) d * d);
+			if (++dgCnt >= DG_WIN) {
+				if (dgNew == 0) {		//main chua lay cua so truoc thi bo cua so nay
+					dgWinSum = dgSum;
+					dgWinSq = dgSq;
+					dgNew = 1;
+				}
+				dgSum = 0;
+				dgSq = 0;
+				dgCnt = 0;
+			}
 		}
-		//LPF(out_curr_data.ADC, &currentAve, 1, 4);
-		//diff = (int32_t)out_curr_data.ADC - (int32_t)(currentAve);            // Tinh hieu
-		currentAve = out_curr_data.ADC;
+#endif
+		out_curr_data.ADC = (uint16_t) ((dCur < 0) ? -dCur : dCur);
+		//log: vong mau truoc khi cat / mau sau khi cat
+		if (logCap == 0) {
+			logPre[logPreIdx] = (int8_t) (dCur >> 2);
+			logPreIdx = (uint8_t) ((logPreIdx + 1) & (LOG_PRE_N - 1));
+		} else if (logCap == 1) {
+			logPost[logPostN] = (int8_t) (dCur >> 2);
+			if (++logPostN >= LOG_POST_N)
+				logCap = 2;
+		}
+		if (out_curr_data.ADC >= currentADCMAX[SHORT_LEVEL_NUM - 1]) {
+			if (logOverRun < 255)
+				logOverRun++;
+		} else
+			logOverRun = 0;
 		//che do xa: muc 0 dung xac nhan nhanh 50us (loc xung nap tu ngan cua nguon AC/DC), muc 1-4 dem mau nhu cu
 		for (shortCnt = (shortFastConfirm ? 1 : 0); shortCnt < SHORT_LEVEL_NUM;
 				shortCnt++) {
@@ -257,70 +279,119 @@ static void __near r_adc_interrupt(void)
 					overSHORTcnt[shortCnt]--;
 			}
 			if (overSHORTcnt[shortCnt] >= shortCntMAX[shortCnt]) {
-				shortCutNow();
+				shortCutNow(shortCnt);
 				break;
 			}
 		}
 		if (shortFastConfirm && (outputShortFlag == 0)
-				&& (out_curr_data.ADC >= currentADCMAX[0]))
+				&& (out_curr_data.ADC >= currentADCMAX[0])) {
 			shortConfirm = SHORT_CONFIRM_SAMPLES;	//do lai kenh dong o cac khe ADC ke tiep
-		//calcu RMS current output
-		out_curr_data.sum += out_curr_data.ADC * out_curr_data.ADC;
+			if (logCap == 0)
+				logConfN = 0;
+		}
+		//calcu RMS current output: binh phuong 32 bit cua dCur (cung muc 0 voi ngan mach)
+		out_curr_data.sum += (uint32_t) ((int32_t) dCur * dCur);
+		currSumD += dCur;
+		if (out_curr_data.ADC > currWinPeak)
+			currWinPeak = out_curr_data.ADC;
 		if (out_curr_data.counter < 132) {
 			out_curr_data.counter++;
 		} else {
 			out_curr_data.counter = 0;
-			out_curr_data.sum = out_curr_data.sum / 133;
-			//calcu sqrt of sum
-			guess = out_curr_data.sum >> 1; // Initial guess
-			iterations = 0;
-			if (out_curr_data.sum <= 2) {
-				out_curr_data.RMS = 1;
-			} else {
-				while (((guess * guess) > out_curr_data.sum)&& (iterations <= 100)) {
-					guess = (guess + out_curr_data.sum / guess) >> 1;
-					iterations++;
-				}
-				guess = (uint16_t)((uint32_t)guess * 115/10);
-				out_curr_data.RMS = guess; //gia tri rms = thuc te *100;
+			//muc 0 tu bam: CT khong truyen DC -> trung binh 1 chu ky = offset. Loc 1/8 moi cua so (~160ms).
+			//Chi cap nhat khi dinh nho (khong cat dinh LM358, khong ngan mach), kep +-CURR_ZERO_DEV_MAX quanh CURR_ZERO_ADC
+			if ((currWinPeak < CURR_ZERO_TRACK_PEAK) && (outputShortFlag == 0)) {
+				int16_t err16 = (int16_t) (currSumD * 16 / 133) + (int16_t) ((currZero << 4) - currZero16);
+				currZero16 += err16 / 8;
+				if (currZero16 > (CURR_ZERO_ADC + CURR_ZERO_DEV_MAX) * 16)
+					currZero16 = (CURR_ZERO_ADC + CURR_ZERO_DEV_MAX) * 16;
+				else if (currZero16 < (CURR_ZERO_ADC - CURR_ZERO_DEV_MAX) * 16)
+					currZero16 = (CURR_ZERO_ADC - CURR_ZERO_DEV_MAX) * 16;
+				currZero = (uint16_t) ((currZero16 + 8) >> 4);
 			}
-			doneCalcuRMS = 1;
+			currSumD = 0;
+			currWinPeak = 0;
+			//chot binh phuong trung binh, can bac 2 tinh o main (currRmsUpdate), khong lam trong ISR 50us
+			currMS = out_curr_data.sum;		//tong d^2 ca cua so (133 mau)
+			currMSnew = 1;
 			out_curr_data.sum = 0;
-			//save rms value to array
-			if (sysDis.errCode == 0) {
-				if (out_curr_data.RMS < 1016)
-					currentRMSsave[currRMSsaveCnt] = out_curr_data.RMS >> 2;
-				else
-					currentRMSsave[currRMSsaveCnt] = 0xFE;
-				if (currRMSsaveCnt < 99)
-					currRMSsaveCnt++;
-				else
-					currRMSsaveCnt = 0;
-			}
 		}
 		//check output short circuit
 		if (shortConfirm)
 			ADS = out_curr_data.channel;	//khe ke tiep do lai dong de xac nhan
-		else
+		else if (adcTempMode)
+			ADS = ADS_TEMP_SENSOR;			//SYS_CHARGE: khe HV dung do nhiet
+		else {
 			ADS = HV_data.channel;
+			tempSum = 0;					//roi SYS_CHARGE: bo tong dang do dang
+			tempCnt = 0;
+		}
+		break;
+	case ADS_TEMP_SENSOR:
+		tempSum += (ADCR >> 6);
+		if (++tempCnt >= TEMP_SUM_SAMPLES) {
+			tempAvgSum = tempSum;
+			tempNew = 1;
+			tempSum = 0;
+			tempCnt = 0;
+		}
+		ADS = Vbat_data.channel;			//giu vong xoay: dong -> [HV/nhiet] -> Vbat
 		break;
 	default:
 		ADS = Vbat_data.channel;
 		break;
 	}
+#ifdef CURR_DIAG
+	{
+		uint16_t t1 = TCR02, dt;
+		dt = (isrT0 >= t1) ? (isrT0 - t1) : (isrT0 + 800 - t1);	//> 800 clock (50us) se bi gap, khong phan biet duoc
+		dgIsrSum += dt;
+		if (dgIsrN < 65000)
+			dgIsrN++;
+		if (dt > dgIsrMax)
+			dgIsrMax = dt;
+	}
+#endif
 	/* End user code. Do not edit comment generated here */
 }
 
 /* Start user code for adding. Do not edit comment generated here */
-uint16_t mySqrt(uint32_t x) {
-	uint32_t guess = x >> 1; // Initial guess
-	if (x <= 100) {
-		return 10;
+//can bac 2 so nguyen = floor(sqrt(x)), dich bit 16 vong, khong chia
+uint16_t isqrt32(uint32_t x) {
+	uint32_t r = 0, b = 1UL << 30;
+	while (b > x)
+		b >>= 2;
+	while (b) {
+		if (x >= r + b) {
+			x -= r + b;
+			r = (r >> 1) + b;
+		} else
+			r >>= 1;
+		b >>= 2;
 	}
-	while ((guess * guess) > x) {
-		guess = (guess + x / guess) >> 1;
-	}
-	return (uint16_t) guess;
+	return (uint16_t) r;
+}
+//goi moi vong main: co cua so RMS moi (~20ms) thi tinh out_curr_data.RMS (x100 A), dat doneCalcuRMS, ghi vong log
+//MS < 3 count^2 (nhieu nen) -> RMS = 1 nhu cu. Con lai RMS = sqrt(MS) x CURR_GAIN_X1000 / 1000, tinh sqrt(MS x 64)
+//de giu 1/8 count (buoc ~1.4 don vi = 0.35% o tai dinh muc, thay vi 11.5 khi lay can nguyen roi moi nhan he so)
+void currRmsUpdate(void) {
+	uint32_t s, ms64;
+	if (currMSnew == 0)
+		return;
+	DI();
+	s = currMS;
+	currMSnew = 0;
+	EI();
+	ms64 = s * 64 / 133;		//MS x 64, s <= 133 x 512^2 = 34.9M -> s x 64 < 2^31
+	if (ms64 < 3UL * 64)
+		out_curr_data.RMS = 1;
+	else
+		out_curr_data.RMS = (uint16_t) (((uint32_t) isqrt32(ms64) * CURR_GAIN_X1000 + 4000) / 8000);
+	doneCalcuRMS = 1;
+	//log: RMS/4 va ma Vbat moi chu ky (cho ban ghi qua tai)
+	logRms[logCycIdx] = (out_curr_data.RMS < 1020) ? (uint8_t) (out_curr_data.RMS >> 2) : 255;
+	logVb[logCycIdx] = logVbCode(Vbat_data.RMS);
+	logCycIdx = (uint8_t) ((logCycIdx + 1) & (LOG_CYC_N - 1));
 }
 void ADCdataInit(void) {
 	HV_data.channel = 2;

@@ -32,6 +32,7 @@ Includes
 #include "r_cg_macrodriver.h"
 #include "r_cg_cgc.h"
 /* Start user code for include. Do not edit comment generated here */
+#include "r_log.h"
 /* End user code. Do not edit comment generated here */
 #include "r_cg_userdefine.h"
 
@@ -57,6 +58,7 @@ void R_CGC_Get_ResetSource(void)
 {
     uint8_t reset_flag = RESF;
     /* Start user code. Do not edit comment generated here */
+    logResf = reset_flag;	/* log loi: nguyen nhan reset (bien khong bi cstart xoa) */
     /* End user code. Do not edit comment generated here */
 }
 

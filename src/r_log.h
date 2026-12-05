@@ -1,0 +1,76 @@
+/***********************************************************************************************************************
+* File Name    : r_log.h
+* Description  : Log loi vao data flash (4 KB). Xem Document/ke_hoach_log_flash.md
+*                Block 0-2: vong su kien 64 B/ban (48 ban). Block 3: bo dem tich luy 32 B/ban.
+***********************************************************************************************************************/
+#ifndef R_LOG_H
+#define R_LOG_H
+
+#include "r_cg_macrodriver.h"
+
+//#define LOG_DISABLE				//ban build chi de test: khong ghi gi vao flash. BAN PHAT HANH PHAI TAT
+
+/* loai ban ghi (byte 0, ghi sau cung = commit) */
+#define LOG_T_SHORT		0x51
+#define LOG_T_SESSION	0x52
+#define LOG_T_PP		0x53
+#define LOG_T_BOOT		0x54
+#define LOG_T_FAULT		0x55
+#define LOG_T_CNT		0xC5
+
+/* ket qua dot ngan mach */
+#define LOG_SR_RECOVER	1		//retry phuc hoi
+#define LOG_SR_LATCH	2		//chot loi 0x04 (SYS_DIS_ERR)
+#define LOG_SR_STOP		3		//chot lan thu SHORT_LATCH_MAX -> SYS_STOP
+#define LOG_SR_CHARGE	4		//che do nap -> SYS_CHARGE_ERR
+#define LOG_SR_AUTODIS	5		//tu xa -> ve nap
+#define LOG_SR_OTHER	6		//dot dang mo thi roi che do (vd co luoi)
+
+/* ly do ket thuc tu xa (logAutoDisEnd) */
+#define LOG_AD_TIME		1		//het AUTO_DIS_MAX_MIN
+#define LOG_AD_VEND		2		//tai nho + ap thap lien tuc (ket thuc binh thuong)
+#define LOG_AD_VMIN		3		//longRMS < AUTO_DIS_VMIN_LOAD
+#define LOG_AD_OVERLOAD	4
+#define LOG_AD_SHORT	5
+#define LOG_AD_PP		6
+
+/* kich thuoc vong chup du lieu (ISR) */
+#define LOG_PRE_N		16		//phai la 2^n
+#define LOG_POST_N		8
+#define LOG_CYC_N		16		//phai la 2^n
+
+/* ma Vbat 1 byte: (V - 1800) / 5, don vi 10mV -> 50mV/buoc, 18.00..30.75V */
+#define logVbCode(v)	((uint8_t) (((v) <= 1800) ? 0 : (((v) >= 3075) ? 255 : (((v) - 1800) / 5))))
+
+/* bien ISR (r_cg_adc_user.c) */
+extern volatile int8_t logPre[LOG_PRE_N];
+extern volatile uint8_t logPreIdx;
+extern volatile int8_t logConf[3];
+extern volatile uint8_t logConfN;
+extern volatile int8_t logPost[LOG_POST_N];
+extern volatile uint8_t logPostN;
+extern volatile uint8_t logCap;
+extern volatile uint8_t logCapLevel, logCapDelay;
+extern volatile uint16_t logCapTRD, logCapHVpre, logCapHVpost;
+extern volatile uint16_t logCutTotal, logRejectTotal;
+extern volatile uint8_t logRms[LOG_CYC_N], logVb[LOG_CYC_N], logCycIdx;
+
+/* lenh UART (r_cg_serial_user.c dat, main xu ly) */
+#define LOG_CMD_DUMP	1
+#define LOG_CMD_CLEAR	2
+extern volatile uint8_t logCmd;
+
+/* RESF doc trong R_CGC_Get_ResetSource (truoc khi khoi tao RAM) */
+extern uint8_t logResf;
+/* dau "da tat may" (RAM khong khoi tao): reset LVD sau SYS_OFF khong tinh la bat thuong */
+#define LOG_OFF_MAGIC	0x0FF5u
+extern uint16_t logOffMark;
+
+void __near logInit(void);					//goi 1 lan truoc vong main
+void __near logTask(void);					//goi moi vong main 1ms
+void __near logAutoDisEnd(uint8_t reason);	//goi truoc backToChargeSystem() trong SYS_AUTO_DIS
+uint8_t __near logBusy(void);				//1: flash dang chay lenh -> khong __halt()
+uint8_t __near logDumping(void);			//1: dang dump -> khong gui khung test
+uint8_t __near logStatus(void);			//byte trang thai cho khung UART
+
+#endif

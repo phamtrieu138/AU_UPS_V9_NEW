@@ -33,6 +33,7 @@ Includes
 #include "r_cg_serial.h"
 /* Start user code for include. Do not edit comment generated here */
 #include "r_cg_adc.h"
+#include "r_log.h"
 /* End user code. Do not edit comment generated here */
 #include "r_cg_userdefine.h"
 
@@ -57,9 +58,16 @@ uint8_t uartBlockReadFlag = 4;
 uint8_t dataOut[16];
 uint8_t dataReadOut[10][4];
 uint8_t receiveArray[8];
-uartData_t receivedData;
 uint8_t RXdataReceiver;
 extern uint8_t timeOfChargeState;
+#ifdef TEMP_TEST_OVERRIDE
+extern volatile int8_t tempTestC;
+extern volatile uint8_t tempTestValid;
+#endif
+#ifdef TEST_FORCE_FLOAT
+extern volatile uint8_t testForceState;
+extern volatile uint8_t testKpDiv, testKiDiv, testPIreset;
+#endif
 /* End user code. Do not edit comment generated here */
 
 /***********************************************************************************************************************
@@ -150,7 +158,60 @@ void uartReceiveHandle(uint8_t dataIn) {
 	case 4:
 		if (inputData == 0xEE) {
 			timeOfChargeState = 0;
+		} else if (inputData == 0xF1) {	//AA BB CC DD F1: dump 4 KB log data flash
+			logCmd = LOG_CMD_DUMP;
+		} else if (inputData == 0xF2) {	//AA BB CC DD F2 5A: xoa toan bo log
+			uartState = 10;
+			break;
 		}
+#ifdef TEMP_TEST_OVERRIDE
+		else if (inputData == 0xE1) {	//AA BB CC DD E1 <T>: gia lap nhiet do (do C, int8)
+			uartState = 5;
+			break;
+		}
+#endif
+#ifdef TEST_FORCE_FLOAT
+		else if (inputData == 0xE2) {	//AA BB CC DD E2 <n>: ep chargeState (test)
+			uartState = 6;
+			break;
+		} else if (inputData == 0xE3) {	//AA BB CC DD E3 <n>: Kp = 1/n (test)
+			uartState = 7;
+			break;
+		} else if (inputData == 0xE4) {	//AA BB CC DD E4 <n>: Ki = 1/n moi 100ms (test)
+			uartState = 8;
+			break;
+		}
+#endif
+		uartState = 0;
+		break;
+#ifdef TEMP_TEST_OVERRIDE
+	case 5:
+		tempTestC = (int8_t) inputData;
+		tempTestValid = 1;
+		uartState = 0;
+		break;
+#endif
+#ifdef TEST_FORCE_FLOAT
+	case 6:
+		testForceState = inputData;
+		uartState = 0;
+		break;
+	case 7:
+		if (inputData)
+			testKpDiv = inputData;
+		testPIreset = 1;
+		uartState = 0;
+		break;
+	case 8:
+		if (inputData)
+			testKiDiv = inputData;
+		testPIreset = 1;
+		uartState = 0;
+		break;
+#endif
+	case 10:
+		if (inputData == 0x5A)
+			logCmd = LOG_CMD_CLEAR;
 		uartState = 0;
 		break;
 	default:

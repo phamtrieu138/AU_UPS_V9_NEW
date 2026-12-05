@@ -36,7 +36,7 @@ User definitions
 /* Start user code for function. Do not edit comment generated here */
 #define	FIRMWARE_VER 922
 #define C750 1
-#define D_TYPE 1
+#define D_TYPE 0
 //define type of UPS
 #if C750
 //C750
@@ -57,6 +57,49 @@ User definitions
 #define SYS_DELAY_PWM	 		2800
 #define SYS_DELAY_CHECK_LINE	3200
 #define SYS_DELAY_RELAY_CHARGE 	2500
+//nap AQ VRLA 2x12V (don vi 10mV ca bo). Theo datasheet hang AQ (o 25 do C): float 13.5-13.8V/binh -3mV/cell/do,
+//cycle 14.4-15.0V/binh -5mV/cell/do, dong nap max 2.7A (mach nap max 1A). Gia tri *_25C la ap dat o 25 do C
+#define TCOMP_REF_X10		250		//moc bu nhiet 25.0 do C
+#define VFLOAT_25C			2730	//float 13.65V/binh (tam dai 13.5-13.8)
+#define VABS_25C			2900	//hap thu/can bang 14.5V/binh (phia thap dai cycle 14.4-15.0)
+#define TCOMP_FLOAT_X10		36		//-3mV/cell/do x 12 cell = -3.6 (10mV)/do
+#define TCOMP_ABS_X10		60		//-5mV/cell/do x 12 cell = -6.0 (10mV)/do
+#define TEMP_COMP_MIN_X10	100		//kep T khi bu: 10..40 do C (10 do: Vabs 2990 < 30V)
+#define TEMP_COMP_MAX_X10	400
+#define TEMP_SLOW_SHIFT		11		//loc cham bu nhiet IIR 1/2^11, mau 0.6s -> tau ~20 phut
+#define TEMP_COMP_HYST_X10	3		//tre 0.3 do C cho ap dat bu nhiet
+#define VRESET_MARGIN		80		//Vbat < Vfloat(T) - 80 trong 60s -> nap lai tu bulk (25 do = 2650 nhu cu)
+#define PI_KP_DIV			8		//PI nap: duty = err/PI_KP_DIV + Iacc/PI_KI_DIV, moi 100ms. Cu 2/6: dao dong 4.5Hz o 29.9V (test 2026-12-04)
+#define PI_KI_DIV			12
+#define VSET_RAMP_STEP		1		//ramp ap dat 1 x 10mV moi 100ms = 0.1V/s
+#define VABS_ENTRY_MARGIN	40		//bulk -> hap thu khi longRMS >= Vabs(T) - 40
+#define ABS_TIME_20MIN		12		//thoi gian hap thu: 12 x 20 phut = 4h
+#define DUTY_DEC_MAX		0x320	//TDR03 max = tat nap
+//tu xa dinh ky (SYS_AUTO_DIS), dem theo vong main 1ms
+#define AUTO_DIS_PERIOD_DAY	90		//so ngay float lien tuc truoc khi tu xa
+#define AUTO_DIS_MAX_MIN	720		//tran thoi gian xa 12h
+#define AUTO_DIS_VEND		2430	//tai nho: longRMS < 24.3V lien tuc AUTO_DIS_END_MS thi ngat
+#define AUTO_DIS_LIGHT_LOAD	20		//out_curr_data.RMS < 20 (~0.2A AC) la tai nho
+#define AUTO_DIS_SETTLE_MS	120000UL	//tai nho on dinh 2 phut moi xet ap
+#define AUTO_DIS_END_MS		240000UL	//ap thap lien tuc 4 phut
+#define AUTO_DIS_VMIN_LOAD	2300	//bat ke tai: longRMS < 23.0V trong 2s thi ngat
+//cam bien nhiet trong MCU (ADS = 0x80): 1.05V @25 do C, -3.6mV/do (TYP), ADC ref = VDD 5V
+#define TEMP_ADC25			215		//ADC 10bit o 25 do C, hieu chuan sau
+#define TEMP_ADC_MIN		120		//ngoai khoang nay coi la loi cam bien (~ +155..-90 do C)
+#define TEMP_ADC_MAX		300
+#define TEMP_DEFAULT_X10	300		//chua co mau / loi cam bien: gia dinh 30 do C
+//#define TEMP_TEST_OVERRIDE		//test: nhan T qua UART (AA BB CC DD E1 <T do C>). BAN PHAT HANH PHAI TAT
+//#define TEST_FORCE_FLOAT		//test: SYS_CHARGE vao thang float (bo bulk/hap thu, bo reset 60s). BAN PHAT HANH PHAI TAT
+//#define UART_FAST_VBAT			//test: UART 1kHz [Vbat tuc thoi, Vbat.RMS, TDR03] thay khung 500ms. BAN PHAT HANH PHAI TAT
+//kenh dong ra (CT -> U4B -> ADC kenh 18): muc 0A = Vref offset cua U4B. DOI PHAN CUNG MUC OFFSET THI CHI SUA CURR_ZERO_ADC
+//muc 0 tu bam theo trung binh chu ky (currZero), dung chung cho ngan mach, RMS, log
+#define CURR_ZERO_ADC			512		//muc 0A danh dinh (ADC 10 bit, 2.5V / 5V x 1024)
+#define CURR_ZERO_DEV_MAX		20		//muc 0 tu bam chi lech toi da +-20 count (~100mV) quanh CURR_ZERO_ADC
+#define CURR_GAIN_X1000			11075	//he so dong: RMS (x0.01 A) = sqrt(MS count^2) x 11.075. Hieu chuan 05/12/2026 bang HIOKI PW3335,
+										//tai dong co 3.73 A PF 0.87: 0.11075 A/count (lech 0.2%). Cu: floor(sqrt) x 11.5 (doc cao ~2-5%)
+#define CURR_ZERO_TRACK_PEAK	100		//chi bam muc 0 khi dinh cua so < 100 count (tai thuong ~65; khong cat dinh, khong ngan mach)
+#define CURR_DIAG			//test: khung UART 500ms = offset / nhieu nen kenh dong (tools/curr_diag.py). Khong doi bao ve. BAN PHAT HANH PHAI TAT
+#define DG_WIN					133		//CURR_DIAG: so mau dong moi cua so (= cua so RMS, 133 x 150us ~ 20ms)
 typedef enum {
 	SYS_INIT = 0, SYS_DIS = 1, SYS_DIS_ERR = 2, SYS_STOP = 3, SYS_OFF = 4, SYS_CHARGE = 5, SYS_CHARGE_ERR = 6, SYS_AUTO_DIS = 7, SYS_STARTUP = 8
 } sysState_t;
@@ -114,18 +157,6 @@ typedef struct {
 	uint8_t lineFlag;
 	timeOnline_t timeOnline;
 } sysCharge_t;
-typedef struct {
-	uint8_t length;
-	uint8_t command;
-	uint8_t address;
-	uint8_t *data;
-} uartData_t;
-typedef struct {
-	uint8_t comType;
-	uint8_t *buff;
-	uint16_t start;
-	uint8_t length;
-} comDataFlash_t;
 
 void buzzerUpdate(buzzer_t state,uint8_t errCode);
 void ledUpdate(led_t state, uint8_t errCode);
@@ -133,13 +164,14 @@ void LED_D_UPDATE(unsigned char stateOfCharge, led_t ledState1);
 void PPcontrol(boolean flag);
 void RELAYcontrol(boolean flag);
 uint8_t chargeVolADJ(uint16_t volSet);
-void setDataOut(void);
-void sendToDataFlashBuffer(uint8_t *data);
-void readDataFlashBlock(uint8_t blockno);
+void chargePIreset(void);
+void tempUpdate(void);
+int16_t battTempX10(void);
+int16_t battTempCompX10(void);
+uint16_t tempCompVol(uint16_t v25, uint8_t kx10);
+uint16_t vAbsSet(void);
+uint16_t vFloatSet(void);
 void backToChargeSystem(void);
 void timeOnlineContinuos(void);
-void dataFlashHandle1(void);
-uint8_t startWriteToEEP1(uint16_t numberOfData);
-uint8_t startReadFromEEP1(uint16_t numberOfData, uint16_t startOfAddress);
 /* End user code. Do not edit comment generated here */
 #endif

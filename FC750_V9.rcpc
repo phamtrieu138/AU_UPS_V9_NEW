@@ -7,12 +7,23 @@
   </Placeholders>
   <Project Name="FC750_V9" Type="Application">
     <Files>
+      <Path>UPS V9 C750.PDF</Path>
       <Path>r_option_cc.txt</Path>
       <Category Name="CCRL_100">
         <Category Name="lib">
           <Path>CCRL_100\lib\pfdl.h</Path>
           <Path>CCRL_100\lib\pfdl.inc</Path>
           <Path>CCRL_100\lib\pfdl_types.h</Path>
+        </Category>
+      </Category>
+      <Category Name="Document">
+        <Path>Document\V9.2.1_ra_soat_FW.pdf</Path>
+        <Category Name="abs_sweep">
+          <Path>Document\abs_sweep\abs_sweep.txt</Path>
+          <Path>Document\abs_sweep\pi_tune.txt</Path>
+          <Path>Document\abs_sweep\ramp.txt</Path>
+          <Path>Document\abs_sweep\start.txt</Path>
+          <Path>Document\abs_sweep\verify_pi8_12.txt</Path>
         </Category>
       </Category>
       <Category Name="generate">
@@ -41,8 +52,30 @@
         <Path>src\r_cg_wdt.c</Path>
         <Path>src\r_cg_wdt.h</Path>
         <Path>src\r_cg_wdt_user.c</Path>
+        <Path>src\r_log.c</Path>
+        <Path>src\r_log.h</Path>
         <Path>src\r_main.c</Path>
         <Path>src\r_systeminit.c</Path>
+      </Category>
+      <Category Name="tools">
+        <Category Name="test_log">
+          <Path>tools\test_log\sim.c</Path>
+          <Category Name="inc">
+            <Path>tools\test_log\inc\host_df.h</Path>
+            <Path>tools\test_log\inc\pfdl.h</Path>
+            <Path>tools\test_log\inc\r_cg_adc.h</Path>
+            <Path>tools\test_log\inc\r_cg_macrodriver.h</Path>
+            <Path>tools\test_log\inc\r_cg_serial.h</Path>
+          </Category>
+          <Category Name="work">
+            <Path>tools\test_log\work\out.txt</Path>
+            <Category Name="b">
+              <Path>tools\test_log\work\b\r_cg_userdefine.h</Path>
+              <Path>tools\test_log\work\b\r_log.c</Path>
+              <Path>tools\test_log\work\b\r_log.h</Path>
+            </Category>
+          </Category>
+        </Category>
       </Category>
     </Files>
     <Device Category="com.renesas.cdt.managedbuild.renesas.ccrl.common.option.cpu.s3" Series="RL78">R5F104AA</Device>
@@ -125,7 +158,10 @@
           <Path>C:\Program Files (x86)\Renesas\RL78\1_12_1\lib\malloc_n.lib</Path>
           <Path>HardwareDebug\r_cg_wdt.obj</Path>
           <Path>HardwareDebug\r_cg_wdt_user.obj</Path>
+          <Path>HardwareDebug\r_log.obj</Path>
         </LinkOrder>
+        <NoTargetFile Target="tools\test_log\sim.c"/>
+        <NoTargetFile Target="tools\test_log\work\b\r_log.c"/>
         <CommonOptions>
           <IncludePathForC>"${ProjDirPath}\CCRL_100\lib"</IncludePathForC>
           <IncludePathForC>"${ProjDirPath}\generate"</IncludePathForC>

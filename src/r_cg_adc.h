@@ -204,7 +204,10 @@ extern volatile uint8_t shortConfirm;		//ISR dat: so mau xac nhan con lai (0 = k
 uint8_t outCurrCheck(uint16_t valueToCompare, uint8_t compareType,
 		uint8_t dataCnt);
 void ADCdataInit(void);
+uint16_t isqrt32(uint32_t x);
+extern uint16_t currZero;		//muc 0A kenh dong (ADC), dung chung ngan mach / RMS / log
+extern int16_t currZero16;		//muc 0 x16
+void currRmsUpdate(void);		//goi moi vong main: tinh RMS dong tu cua so ISR vua chot
 uint8_t checkShortCircuit(uint16_t dataADCave);
-uint16_t mySqrt(uint32_t dataIn);
 /* End user code. Do not edit comment generated here */
 #endif
