@@ -111,6 +111,10 @@ static uint8_t chgErrLvl = 0;		//so lan loi nap lien tiep (kep CHG_ERR_LVL_MAX)
 static uint16_t chgWaitS = 0;		//giay con lai truoc khi duoc hut relay lai
 static uint16_t chgOkS = 0;			//giay relay hut on dinh khong loi
 static void chargeErrWaitTask(void);
+#ifdef TEST_RELAY
+volatile uint8_t testFakeLine = 0;		//UART E5 <n>: 1 = gia mat luoi (lineFlag = 0 du LINE_IN = 1)
+volatile uint8_t testAutoDisNow = 0;	//UART E6: ep tu xa (chargeState = 2, du so ngay)
+#endif
 uint8_t timeOfChargeState = ABS_TIME_20MIN, SOC = 1;
 static uint8_t overCurrentCnt = 0;
 #ifdef TEST_DIS_CYCLE
@@ -248,8 +252,11 @@ void main(void)
 					outputShortFlag = 0;
 					memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
 					//bao ve relay: con hut luoi (luoi sut, LINE_IN = 0 ma motor van chay) thi cho dong nho
-					//moi nha, toi da RELAY_WAIT_MAX. Dat lai moc cnt de PP / PWM van cach luc nha relay 1.4s / 2s
-					if ((sysCom.cnt >= SYS_DELAY_RELAY_DIS)
+					//moi nha, toi da RELAY_WAIT_MAX. Dat lai moc cnt de PP / PWM van cach luc nha relay 1.4s / 2s.
+					//Dang cho ma luoi co lai thi ve nap luon, relay khong doi trang thai
+					if ((sysDis.relayFlag == TRUE) && (sysCharg.lineFlag == 1))
+						sysCom.state = SYS_CHARGE;
+					else if ((sysCom.cnt >= SYS_DELAY_RELAY_DIS)
 							&& ((sysDis.relayFlag == FALSE)
 									|| (currIdleWin >= RELAY_IDLE_WIN_DIS)
 									|| (sysCom.cnt >= SYS_DELAY_RELAY_DIS + RELAY_WAIT_MAX))) {
@@ -284,12 +291,13 @@ void main(void)
 					break;
 				}
 				//bao ve qua tai 1, check after 1 cycle of AC output (calculated rms current)
+				//relay con hut luoi (DIS_WAIT cho dong nho) thi tai dang chay bang luoi: dung nguong luoi
 				if (doneCalcuRMS == 1) {
 					for (overCurrentCnt = 0; overCurrentCnt <= 7;
 							overCurrentCnt++) {
 						if (out_curr_data.RMS
 								>= (uint16_t) ((uint32_t) overRMSratio[overCurrentCnt]
-										* OUTPUT_DIS_OVERLOAD2 / 100))
+										* (sysDis.relayFlag ? OUTPUT_GRID_OVERLOAD : OUTPUT_DIS_OVERLOAD2) / 100))
 							overRMScnt[overCurrentCnt]++;
 						else {
 							if (overRMScnt[overCurrentCnt] > 0)
@@ -420,6 +428,7 @@ void main(void)
 				outputShortFlag = 0;
 				sysDis.PPflag = FALSE;
 				sysDis.PWMflag = FALSE;
+				sysDis.relayFlag = FALSE;		//loi luc DIS_WAIT relay con hut luoi (vd qua tai luoi khi cho dong nho): tach khoi luoi
 				sysCom.ledState = LED_ERRSTATE;
 				sysCom.buzzState = BUZZ_ERR;
 				if (sysCom.cnt < 7002) {
@@ -533,6 +542,13 @@ void main(void)
 				if ((testForceState <= 2) && (sysCharg.chargeState != testForceState)) {
 					sysCharg.chargeState = testForceState;
 					sysCharg.timeStartState1 = sysCom.clock.per20minutes;	//khong reset PI: ramp nhu chuyen state that
+				}
+#endif
+#ifdef TEST_RELAY
+				if (testAutoDisNow) {		//ep tu xa: vao float, du so ngay -> cho relay hut + dong nho 5s
+					testAutoDisNow = 0;
+					sysCharg.chargeState = 2;
+					sysCharg.timeOnline.day = AUTO_DIS_PERIOD_DAY;
 				}
 #endif
 				switch (sysCharg.chargeState) {
@@ -804,6 +820,10 @@ void main(void)
 				}
 				pushButtonCheck(&(sysDis.pushButton)); 		//check push button
 				lineInCheck(&sysCharg.lineFlag);
+#ifdef TEST_RELAY
+				if (testFakeLine)
+					sysCharg.lineFlag = 0;
+#endif
 				chargeErrWaitTask();
 				//ISR ngan mach da tat PP, khong bat lai khi state chua chuyen sang ERR
 				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)) ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull (SYS_DIS: giu push pull khi retry)
@@ -1166,8 +1186,11 @@ static void currDiagFill(void) {
 	dgPWin = 0;
 }
 #endif
-#if defined(UART_FAST_VBAT) || defined(CURR_SCOPE) || defined(UART_OVL)
+#if defined(UART_FAST_VBAT) || defined(CURR_SCOPE) || defined(UART_OVL) || defined(TEST_RELAY)
 extern volatile uint16_t g_uart0_tx_count;
+#endif
+#ifdef TEST_RELAY
+extern volatile uint16_t currWinSeq;
 #endif
 #ifdef UART_OVL
 extern volatile uint16_t currWinSeq;
@@ -1200,6 +1223,47 @@ void uartSendData(void) {
 #endif
 	if (logDumping())
 		return;				//dang dump log qua UART
+#ifdef TEST_RELAY
+	//test bao ve relay: moi cua so RMS 20ms 1 khung (tools/relay_watch.py), thay khung 500ms
+	{
+		static uint16_t trSeq = 0;
+		uint8_t sub;
+		if (currWinSeq == trSeq)
+			return;
+		if (g_uart0_tx_count)
+			return;
+		trSeq = currWinSeq;
+		if (sysCom.state == SYS_AUTO_DIS)
+			sub = sysCom.autoDisState;
+		else if ((sysCom.state == SYS_CHARGE) || (sysCom.state == SYS_CHARGE_ERR))
+			sub = sysCharg.chargeState;
+		else
+			sub = (uint8_t) sysDis.state;
+		dataUartOut[0] = 0xAA;
+		uartPut16(0, trSeq);
+		uartPut16(1, out_curr_data.RMS);
+		uartPut16(2, sysCom.state);
+		uartPut16(3, sub);
+		uartPut16(4, (uint16_t) ((RELAY ? 1 : 0) | (sysDis.PPflag ? 2 : 0) | (sysDis.PWMflag ? 4 : 0)
+				| (outputShortFlag ? 8 : 0) | (sysCharg.lineFlag ? 16 : 0) | (testFakeLine ? 32 : 0)
+				| (LINE_IN ? 64 : 0)));
+		uartPut16(5, currIdleWin);
+		uartPut16(6, sysCom.cnt);
+		uartPut16(7, chgWaitS);
+		uartPut16(8, chgErrLvl);
+		uartPut16(9, Vbat_data.RMS);
+		uartPut16(10, HV_data.RMS);
+		uartPut16(11, sysCharg.timeOnline.day);
+		uartPut16(12, (sysCom.state == SYS_CHARGE_ERR) ? sysCharg.errCode : sysDis.errCode);
+		uartPut16(13, sysDis.pushButton);
+		sum = 0;
+		for (i = 1; i <= 2 * UART_CH; i++)
+			sum += dataUartOut[i];
+		dataUartOut[1 + 2 * UART_CH] = sum;
+		R_UART0_Send(dataUartOut, 2 + 2 * UART_CH);
+		return;
+	}
+#endif
 #ifdef UART_OVL
 	//test qua tai: moi cua so 20ms 1 khung (30 byte ~2.6ms o 115200), thay khung 500ms.
 	//Gui o vong SAU vong tinh RMS de overRMScnt da duoc may trang thai cap nhat theo RMS nay

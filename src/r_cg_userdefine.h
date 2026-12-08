@@ -49,6 +49,13 @@ User definitions
 	#define OUTPUT_GRID_OVERLOAD 	470  //650 V9.1.0
 	#define	MAX_TIME_DIS			26640000	//74h
 #endif
+//#define TEST_RELAY			//test bao ve relay: UART AA BB CC DD E5 <1/0> gia mat luoi (luoi van co dien = luoi sut),
+								//E6 00 ep tu xa (bo 90 ngay); khung UART moi cua so 20ms (tools/relay_watch.py). BAN PHAT HANH PHAI TAT
+//#define TEST_GRID_OVL_LOW		//test: nguong qua tai co luoi = 0.5A (co tai la cat) de thu logic cho hut relay x2. BAN PHAT HANH PHAI TAT
+#ifdef TEST_GRID_OVL_LOW
+	#undef OUTPUT_GRID_OVERLOAD
+	#define OUTPUT_GRID_OVERLOAD	50		//bac 105% = 0.53A (2s) ... bac 320% = 1.6A (40ms)
+#endif
 //over current when grid on
 #define SYS_DELAY_INIT 			1000
 #define SYS_DELAY_RELAY_DIS		800
@@ -87,7 +94,7 @@ User definitions
 #define RELAY_IDLE_CURR		50		//out_curr_data.RMS < 50 (0.5A AC) la dong nho
 #define RELAY_IDLE_WIN_DIS	50		//DIS_WAIT (luoi sut): dong nho lien tuc 50 cua so RMS (~1s)
 #define RELAY_IDLE_WIN_AUTO	250		//vao SYS_AUTO_DIS: dong nho lien tuc 250 cua so (~5s)
-#define RELAY_WAIT_MAX		2000	//DIS_WAIT: cho dong nho toi da 2000 vong main roi nha bat buoc
+#define RELAY_WAIT_MAX		30000	//DIS_WAIT: cho dong nho toi da 30000 vong main (~30s, 1 hanh trinh cua) roi nha bat buoc
 //loi khi nap (qua tai / ngan mach phia luoi): cho truoc khi hut relay lai, moi lan loi x2
 #define CHG_WAIT_MIN_S		5		//lan loi 1: 5s, roi 10, 20, ... (tinh tu luc nha relay)
 #define CHG_ERR_LVL_MAX		9		//tu lan loi thu 10: CHG_WAIT_MAX_S
