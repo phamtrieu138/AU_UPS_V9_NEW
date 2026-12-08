@@ -94,6 +94,14 @@ void buzzerUpdate(buzzer_t state,uint8_t errCode) {
 		}
 		break;
 	case BUZZ_ERR:
+		if (errCode == 7) {		//nap nham FW cho phan cung: keu 0.64s / nghi 0.64s lien tuc
+			if ((buzzerCnt & 0x7F) == 0)
+				R_TAU0_Channel1_Start();
+			else if ((buzzerCnt & 0x7F) == 64)
+				R_TAU0_Channel1_Stop();
+			++buzzerCnt;
+			break;
+		}
 		switch (errCode)
 		{
 		case 1://over RMS current - 3 bip

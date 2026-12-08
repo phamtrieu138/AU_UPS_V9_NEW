@@ -1,0 +1,69 @@
+Máy phát: UNI-T Technologies,UTG900E,AWG1224040465,3.06
+Sin 50 Hz 16.437 Vpp -> đỉnh dự kiến >= 300 count ở cả 2 bán kỳ
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  0 / -  1 count | cắt=    3 mẫu cắt=+305 (trước khi bơm)
+    SCOPE đỉnh +302 / -296 count, 55 mẫu |d|>=220, 0 mẫu xác nhận 50µs | CẮT bán kỳ DƯƠNG ở mẫu +278 (t=6750 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +302 / -298 count, 80 mẫu |d|>=220, 11 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=1500 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +301 / -298 count, 75 mẫu |d|>=220, 14 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -273 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +301 / -298 count, 75 mẫu |d|>=220, 12 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -276 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -298 count, 76 mẫu |d|>=220, 12 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 11 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 11 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 5 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 4 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=750 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 750 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 8 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -298 count, 77 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -298 count, 76 mẫu |d|>=220, 10 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 10 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1200 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 77 mẫu |d|>=220, 11 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 77 mẫu |d|>=220, 13 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 75 mẫu |d|>=220, 8 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1350 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -300 count, 77 mẫu |d|>=220, 11 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -300 count, 78 mẫu |d|>=220, 14 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -300 count, 71 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=300 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 300 µs
+    SCOPE đỉnh +300 / -299 count, 78 mẫu |d|>=220, 10 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 78 mẫu |d|>=220, 13 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 72 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=450 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 450 µs
+    SCOPE đỉnh +300 / -299 count, 78 mẫu |d|>=220, 10 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 78 mẫu |d|>=220, 7 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1200 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+  XA_LOI  err=0x04 mức0=328 RMS=23.41A | đỉnh +303 / -300 count | cắt=    6 mẫu cắt=+278 *** CẮT 3 lần, bán kỳ DƯƠNG; trạng thái XA -> XA_LOI; mã lỗi 0x00 -> 0x04
+    SCOPE đỉnh +300 / -299 count, 79 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 78 mẫu |d|>=220, 6 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1200 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 78 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1200 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 80 mẫu |d|>=220, 7 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 78 mẫu |d|>=220, 4 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1200 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 77 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1350 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 80 mẫu |d|>=220, 7 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 77 mẫu |d|>=220, 7 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -277 (t=1350 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 73 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=300 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 300 µs
+    SCOPE đỉnh +300 / -299 count, 73 mẫu |d|>=220, 6 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=750 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 750 µs
+    SCOPE đỉnh +300 / -299 count, 74 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=450 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 450 µs
+    SCOPE đỉnh +300 / -299 count, 73 mẫu |d|>=220, 15 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -277 (t=450 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 450 µs
+    SCOPE đỉnh +300 / -299 count, 74 mẫu |d|>=220, 15 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=750 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 750 µs
+    SCOPE đỉnh +300 / -299 count, 74 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -277 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 75 mẫu |d|>=220, 12 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=600 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 600 µs
+    SCOPE đỉnh +300 / -299 count, 74 mẫu |d|>=220, 12 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 75 mẫu |d|>=220, 12 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 74 mẫu |d|>=220, 12 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 15 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=750 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 750 µs
+    SCOPE đỉnh +300 / -299 count, 75 mẫu |d|>=220, 15 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=750 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 750 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 12 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 11 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 11 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 5 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 6 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=600 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 600 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 8 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 11 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 77 mẫu |d|>=220, 9 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 76 mẫu |d|>=220, 6 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 77 mẫu |d|>=220, 8 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -278 (t=1050 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+    SCOPE đỉnh +300 / -299 count, 75 mẫu |d|>=220, 10 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -275 (t=1200 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+  XA_LOI  err=0x04 mức0=328 RMS=23.24A | đỉnh +301 / -299 count | cắt=    6 mẫu cắt=+278 
+  XA_LOI  err=0x04 mức0=328 RMS= 0.01A | đỉnh +300 / -299 count | cắt=    6 mẫu cắt=+278 (đã tắt máy phát)
+  XA_LOI  err=0x04 mức0=328 RMS= 0.01A | đỉnh +  0 / -  1 count | cắt=    6 mẫu cắt=+278 (đã tắt máy phát)
+    SCOPE đỉnh +300 / -299 count, 77 mẫu |d|>=220, 13 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -274 (t=900 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 900 µs
+    SCOPE đỉnh +300 / -299 count, 75 mẫu |d|>=220, 8 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -277 (t=1350 µs), từ mẫu đầu >=280: None µs, từ mẫu đầu >=220: 1050 µs
+
+Kết quả sine300: đỉnh đo +303 / -300 count, tổng 3 lần cắt, trạng thái cuối XA_LOI, mã lỗi 0x04
+Scope: 58 khung, 58 khung có cắt (DƯƠNG 1, ÂM 57)
+Máy phát: output TẮT. Log: sc_inject_20261208_092448.csv, scope: sc_scope_20261208_092448.csv

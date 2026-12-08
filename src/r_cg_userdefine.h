@@ -89,17 +89,31 @@ User definitions
 #define TEMP_ADC_MAX		300
 #define TEMP_DEFAULT_X10	300		//chua co mau / loi cam bien: gia dinh 30 do C
 //#define TEMP_TEST_OVERRIDE		//test: nhan T qua UART (AA BB CC DD E1 <T do C>). BAN PHAT HANH PHAI TAT
+//#define TEST_DIS_CYCLE			300		//test: bam nut vao SYS_DIS -> tu lap DIS 5s (PWM) / tat dau ra va chay lai du quy trinh,
+										//TEST_DIS_CYCLE lan; vao SYS_DIS_ERR thi dung test. Can CURR_DIAG (tools/dis_cycle_test.py). BAN PHAT HANH PHAI TAT
 //#define TEST_FORCE_FLOAT		//test: SYS_CHARGE vao thang float (bo bulk/hap thu, bo reset 60s). BAN PHAT HANH PHAI TAT
 //#define UART_FAST_VBAT			//test: UART 1kHz [Vbat tuc thoi, Vbat.RMS, TDR03] thay khung 500ms. BAN PHAT HANH PHAI TAT
 //kenh dong ra (CT -> U4B -> ADC kenh 18): muc 0A = Vref offset cua U4B. DOI PHAN CUNG MUC OFFSET THI CHI SUA CURR_ZERO_ADC
 //muc 0 tu bam theo trung binh chu ky (currZero), dung chung cho ngan mach, RMS, log
-#define CURR_ZERO_ADC			512		//muc 0A danh dinh (ADC 10 bit, 2.5V / 5V x 1024)
+#define CURR_ZERO_ADC			327		//muc 0A danh dinh: R25 10k / R26 4.7k -> 5 x 4.7 / 14.7 = 1.599V -> 327 (cu R26 10k: 2.5V = 512)
+								//CHI DUNG CHO BOARD DA DOI R26 = 4.7k. Board cu (2.5V) muc 0 bi kep o 347 -> doc sai
 #define CURR_ZERO_DEV_MAX		20		//muc 0 tu bam chi lech toi da +-20 count (~100mV) quanh CURR_ZERO_ADC
 #define CURR_GAIN_X1000			11075	//he so dong: RMS (x0.01 A) = sqrt(MS count^2) x 11.075. Hieu chuan 05/12/2026 bang HIOKI PW3335,
 										//tai dong co 3.73 A PF 0.87: 0.11075 A/count (lech 0.2%). Cu: floor(sqrt) x 11.5 (doc cao ~2-5%)
+//phat hien nap nham FW cho phan cung offset khac (vd board cu R26 10k = 2.5V): CT khong truyen DC nen trung binh
+//1 chu ky lech khoi muc 0 > CURR_HW_TOL count lien tiep CURR_HW_BAD_WIN cua so (20ms) = sai phan cung -> loi 0x07
+#define CURR_HW_TOL				60		//count (board cu: lech ~+165..185)
+#define CURR_HW_BAD_WIN			25		//~0.5s
+#define CURR_HW_CHECK_PEAK		250		//chi xet cua so co dinh < 250 (bo qua ngan mach / cat dinh)
 #define CURR_ZERO_TRACK_PEAK	100		//chi bam muc 0 khi dinh cua so < 100 count (tai thuong ~65; khong cat dinh, khong ngan mach)
 #define CURR_DIAG			//test: khung UART 500ms = offset / nhieu nen kenh dong (tools/curr_diag.py). Khong doi bao ve. BAN PHAT HANH PHAI TAT
 #define DG_WIN					133		//CURR_DIAG: so mau dong moi cua so (= cua so RMS, 133 x 150us ~ 20ms)
+#ifdef CURR_DIAG
+#define CURR_SCOPE				//test: chup mau dong tho quanh luc |d| >= SCOPE_TRIG, gui khung AB CD (tools/sc_inject.py)
+#define SCOPE_N					128		//so mau / khung (2^n)
+#define SCOPE_PRE				32		//so mau truoc trigger
+#define SCOPE_TRIG				150		//count quanh currZero (< nguong ngan mach thap nhat 220)
+#endif
 typedef enum {
 	SYS_INIT = 0, SYS_DIS = 1, SYS_DIS_ERR = 2, SYS_STOP = 3, SYS_OFF = 4, SYS_CHARGE = 5, SYS_CHARGE_ERR = 6, SYS_AUTO_DIS = 7, SYS_STARTUP = 8
 } sysState_t;

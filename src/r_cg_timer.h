@@ -947,8 +947,8 @@ uint16_t readOutVoltage(void);
 void phaseCalcu(uint16_t VPP);
 uint8_t PWMcontrol(uint8_t PWMflag);
 void setDutyDEC(uint16_t duty);
-void setTAU0_2flag(void);
-uint8_t checkTAU0_2flag(void);
+void __near setTAU0_2flag(void);
+uint8_t __near checkTAU0_2flag(void);
 void sysClockRun(void);
 /* End user code. Do not edit comment generated here */
 #endif

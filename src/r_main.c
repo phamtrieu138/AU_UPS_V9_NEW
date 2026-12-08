@@ -107,6 +107,10 @@ volatile uint8_t testForceState = 2;
 static uint32_t autoDisLightMs = 0, autoDisLowVMs = 0;
 uint8_t timeOfChargeState = ABS_TIME_20MIN, SOC = 1;
 static uint8_t overCurrentCnt = 0;
+#ifdef TEST_DIS_CYCLE
+static uint16_t testCycleN = 0;		//so chu ky DIS da chay xong
+static uint8_t testCycleOn = 1;		//0: da dung (du so lan hoac vao SYS_DIS_ERR)
+#endif
 #ifdef CURR_DIAG
 //chan doan kenh dong (r_cg_adc_user.c chot moi cua so DG_WIN mau, d = raw - CURR_ZERO_ADC)
 extern volatile int32_t dgWinSum;
@@ -118,6 +122,8 @@ static uint16_t dgPWin = 0;
 extern volatile uint16_t dgTick;		//r_cg_timer_user.c: +1 moi 50us
 extern volatile uint32_t dgIsrSum;		//r_cg_adc_user.c: thoi gian ISR ADC (clock)
 extern volatile uint16_t dgIsrN, dgIsrMax;
+extern volatile int16_t dgPosPk, dgNegPk, dgCutD;
+extern volatile uint16_t dgCutN;
 static uint16_t dgLoopT0 = 0, dgLastStart = 0;
 static uint32_t dgPTicks = 0, dgPWorkSum = 0;	//trong 1 chu ky UART: tong nhip 50us, tong nhip xu ly
 static uint16_t dgPLoops = 0, dgPWorkMax = 0;
@@ -162,6 +168,7 @@ void main(void)
 				dgPLoops++;
 #endif
 			currRmsUpdate();		//RMS dong (can bac 2) tinh o day, khong trong ISR ADC
+			hvRmsUpdate();			//HV (V) tu gia tri loc ISR
 #ifdef CURR_DIAG
 			currDiagTask();
 #endif
@@ -382,8 +389,19 @@ void main(void)
 					sysCharg.timeOnline.day = 0;
 					sysCharg.timeOnline.minute = 0;
 				}
+#ifdef TEST_DIS_CYCLE
+				//PWM chay du 5s -> cnt = 0: vong sau ve DIS_WAIT (tat PP/PWM), chay lai relay -> PP -> kiem PP -> PWM
+				if (testCycleOn && (sysCom.state == SYS_DIS) && (sysCom.cnt >= SYS_DELAY_PWM + 5000)) {
+					if (++testCycleN >= TEST_DIS_CYCLE)
+						testCycleOn = 0;
+					sysCom.cnt = 0;
+				}
+#endif
 				break;
 			case SYS_DIS_ERR:
+#ifdef TEST_DIS_CYCLE
+				testCycleOn = 0;	//co loi (vd ngan mach chot 0x04) -> dung test
+#endif
 				setPowerMCU_ON();
 				outputShortFlag = 0;
 				sysDis.PPflag = FALSE;
@@ -720,6 +738,18 @@ void main(void)
 				}
 				break;
 			}
+			//FW nap nham phan cung (muc offset kenh dong khac CURR_ZERO_ADC): khoa o loi 0x07, tat PP / PWM / relay,
+			//chi cho tat bang nut (SYS_STOP -> SYS_OFF). Co luoi thi SYS_OFF -> SYS_CHARGE lai bi khoa ve loi
+			if (currHwErr && (sysCom.state != SYS_STARTUP) && (sysCom.state != SYS_STOP)
+					&& (sysCom.state != SYS_OFF)) {
+				sysCom.state = SYS_DIS_ERR;
+				sysDis.errCode = 0x07;
+				sysDis.PPflag = FALSE;
+				sysDis.PWMflag = FALSE;
+				sysDis.relayFlag = FALSE;
+				sysCom.ledState = LED_ERRSTATE;
+				sysCom.buzzState = BUZZ_ERR;
+			}
 			if (sysCom.state != SYS_STARTUP) {
 				if (timeOut10ms == 0) {
 					buzzerUpdate(sysCom.buzzState, sysDis.errCode);
@@ -1035,7 +1065,10 @@ static void currDiagFill(void) {
 	uartPut16(5, out_curr_data.RMS);		//RMS FW dang dung (x100 A)
 	uartPut16(6, (uint16_t) (currZero16 - CURR_ZERO_ADC * 16));	//muc 0 tu bam FW dang dung: (currZero - CURR_ZERO_ADC) x 16
 	uartPut16(7, currZero);					//muc 0 nguyen dung cho ngan mach / RMS / log
-	uartPut16(8, dgPWin);					//so cua so 20ms da cong (~25)
+	uartPut16(8, sysDis.errCode);
+#ifdef TEST_DIS_CYCLE
+	uartPut16(4, testCycleN | (testCycleOn ? 0x8000 : 0));	//b15 = test dang chay, b0-14 = so chu ky xong
+#endif
 	uartPut16(13, (uint16_t) ((sysDis.relayFlag ? 1 : 0) | (sysDis.PPflag ? 2 : 0)
 			| (sysDis.PWMflag ? 4 : 0) | (outputShortFlag ? 8 : 0)));
 	//thoi gian: vong main (nhip 50us) va ISR ADC (clock fCLK 16MHz = 1/16 us)
@@ -1050,10 +1083,15 @@ static void currDiagFill(void) {
 		dgIsrN = 0;
 		dgIsrMax = 0;
 		EI();
-		uartPut16(9, dgPLoops);										//so vong main trong chu ky
-		uartPut16(10, (uint16_t) dgPTicks);								//so nhip 50us trong chu ky (chu ky vong = kenh 10 / kenh 9)
-		uartPut16(11, dgPLoops ? (uint16_t) (dgPWorkSum * 10 / dgPLoops) : 0);	//xu ly trung binh, nhip 50us x10
-		uartPut16(12, dgPWorkMax);										//xu ly max, nhip 50us
+		//kenh 9-12: dinh duong / am (count quanh currZero) trong 500ms, so lan cat ngan mach, mau lam cat (dau = ban ky)
+		DI();
+		uartPut16(9, (uint16_t) dgPosPk);
+		uartPut16(10, (uint16_t) (-dgNegPk));
+		uartPut16(11, dgCutN);
+		uartPut16(12, (uint16_t) dgCutD);
+		dgPosPk = 0;
+		dgNegPk = 0;
+		EI();
 		uartPut16(14, in ? (uint16_t) (is / in) : 0);					//ISR ADC trung binh (clock)
 		uartPut16(15, im);												//ISR ADC max (clock)
 		dgPTicks = 0;
@@ -1066,8 +1104,12 @@ static void currDiagFill(void) {
 	dgPWin = 0;
 }
 #endif
-#ifdef UART_FAST_VBAT
+#if defined(UART_FAST_VBAT) || defined(CURR_SCOPE)
 extern volatile uint16_t g_uart0_tx_count;
+#endif
+#ifdef CURR_SCOPE
+extern volatile int16_t scFrame[SCOPE_N + 3];
+extern volatile uint8_t scState;
 #endif
 void uartSendData(void) {
 	static uint16_t demUart = 0;
@@ -1092,6 +1134,22 @@ void uartSendData(void) {
 #endif
 	if (logDumping())
 		return;				//dang dump log qua UART
+#ifdef CURR_SCOPE
+	if (g_uart0_tx_count)
+		return;				//khung truoc chua gui xong (khung 500ms tre toi da ~23ms)
+	if (scState == 3)
+		scState = 0;		//khung scope da gui xong: cho trigger moi
+	else if (scState == 2) {
+		uint16_t s = 0;
+		scFrame[0] = (int16_t) 0xCDAB;	//byte dau AB CD
+		for (i = 1; i < SCOPE_N + 2; i++)
+			s += (uint16_t) scFrame[i];
+		scFrame[SCOPE_N + 2] = (int16_t) s;
+		scState = 3;
+		R_UART0_Send((uint8_t *) scFrame, 2 * (SCOPE_N + 3));
+		return;
+	}
+#endif
 	if (demUart < UART_PERIOD_MS)
 		demUart++;
 	else {

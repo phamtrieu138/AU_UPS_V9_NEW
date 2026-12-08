@@ -24,8 +24,8 @@ SHORT_RES = {1: "tự phục hồi sau retry", 2: "chốt lỗi 0x04", 3: "chố
              4: "đang nạp → NẠP LỖI", 5: "đang tự xả → về nạp", 6: "kết thúc khi rời chế độ xả"}
 AD_REASON = {1: "hết giờ tự xả", 2: "tải nhỏ + áp thấp (kết thúc bình thường)", 3: "Vbat < 23,0V",
              4: "quá tải", 5: "ngắn mạch", 6: "lỗi PP"}
-ERR_NAME = {1: "quá tải 0x01", 3: "ắc quy yếu 0x03", 4: "ngắn mạch 0x04", 5: "lỗi PP 0x05", 6: "xả quá giờ 0x06"}
-FAULT = {1: "Quá tải (0x01)", 3: "Ắc quy yếu (0x03)", 6: "Xả quá giờ (0x06)", 0x81: "Quá tải khi có lưới"}
+ERR_NAME = {1: "quá tải 0x01", 3: "ắc quy yếu 0x03", 4: "ngắn mạch 0x04", 5: "lỗi PP 0x05", 6: "xả quá giờ 0x06", 7: "nạp nhầm FW cho phần cứng (offset dòng) 0x07"}
+FAULT = {1: "Quá tải (0x01)", 3: "Ắc quy yếu (0x03)", 6: "Xả quá giờ (0x06)", 7: "Nạp nhầm FW cho phần cứng (0x07)", 0x81: "Quá tải khi có lưới"}
 MIL = ["relay", "bật PP", "HV đạt", "bật PWM", "chạy ổn 1s", "ngắn mạch đầu tiên"]
 PP_MS = [5, 10, 20, 50, 100, 150]
 SHORT_ADC_MIN = 220
@@ -158,7 +158,7 @@ def ev_short(r, H, ctx):
          "Bật PWM được %d ms, từ lúc đổi relay %d ms, Vbat %s, RMS trước đó %.2fA, TRD1 %d" % (
              u16(r, 13), u16(r, 15), v10(u16(r, 17)), u16(r, 23) / 100, u16(r, 25)),
          "HV trước khi cắt %s, 1 ms sau khi cắt %s" % (hv_adc(hvpre), hv_adc(hvpost) if hvpost else "--"),
-         "16 mẫu dòng trước khi cắt (ADC−512): " + " ".join("%d" % x for x in pre),
+         "16 mẫu dòng trước khi cắt (count quanh mức 0): " + " ".join("%d" % x for x in pre),
          "3 mẫu xác nhận 50 µs: " + (" ".join("%d" % x for x in conf) if lvl == 0 else "--"),
          "8 mẫu dòng sau khi cắt: " + " ".join("%d" % x for x in post)]
     n = r[54]

@@ -1,0 +1,114 @@
+Máy phát: UNI-T Technologies,UTG900E,AWG1224040465,3.06
+
+--- mức xung 7.323 V (dự kiến 268 count)
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  1 / -  1 count | cắt=   15 mẫu cắt=+282 (trước khi bơm)
+    SCOPE đỉnh +0 / -271 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +-4 / -276 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +-3 / -275 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=332 RMS= 0.44A | đỉnh + 52 / -276 count | cắt=   15 mẫu cắt=+282 
+    SCOPE đỉnh +-2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +0 / -272 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +0 / -272 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +1 / -271 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +1 / -271 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +1 / -271 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=329 RMS= 3.68A | đỉnh +  1 / -274 count | cắt=   15 mẫu cắt=+282 
+    SCOPE đỉnh +1 / -272 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -270 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -270 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -271 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -270 count, 1 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -270 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -271 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -270 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  2 / -271 count | cắt=   15 mẫu cắt=+282 
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  3 / -270 count | cắt=   15 mẫu cắt=+282 (đã tắt máy phát)
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  1 / -  1 count | cắt=   15 mẫu cắt=+282 (đã tắt máy phát)
+
+Kết quả ramp-268: đỉnh đo +52 / -276 count, tổng 0 lần cắt, trạng thái cuối XA, mã lỗi 0x00
+Scope: 17 khung, 0 khung có cắt (DƯƠNG 0, ÂM 0)
+
+--- mức xung 7.432 V (dự kiến 272 count)
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  2 / -  2 count | cắt=   15 mẫu cắt=+282 (trước khi bơm)
+    SCOPE đỉnh +2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +3 / -274 count, 1 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  3 / -274 count | cắt=   15 mẫu cắt=+282 
+    SCOPE đỉnh +2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +3 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -275 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  3 / -275 count | cắt=   15 mẫu cắt=+282 
+    SCOPE đỉnh +2 / -275 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -275 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -274 count, 1 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -275 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -275 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -274 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  2 / -275 count | cắt=   15 mẫu cắt=+282 
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  3 / -274 count | cắt=   15 mẫu cắt=+282 (đã tắt máy phát)
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  2 / -  1 count | cắt=   15 mẫu cắt=+282 (đã tắt máy phát)
+
+Kết quả ramp-272: đỉnh đo +3 / -275 count, tổng 0 lần cắt, trạng thái cuối XA, mã lỗi 0x00
+Scope: 16 khung, 0 khung có cắt (DƯƠNG 0, ÂM 0)
+
+--- mức xung 7.542 V (dự kiến 276 count)
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  3 / -  1 count | cắt=   15 mẫu cắt=+282 (trước khi bơm)
+    SCOPE đỉnh +3 / -279 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -279 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  3 / -279 count | cắt=   15 mẫu cắt=+282 
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -279 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -279 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  2 / -279 count | cắt=   15 mẫu cắt=+282 
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -279 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -279 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -279 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+    SCOPE đỉnh +2 / -278 count, 2 mẫu |d|>=220, 0 mẫu xác nhận 50µs | không cắt trong khung
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  2 / -279 count | cắt=   15 mẫu cắt=+282 
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  3 / -139 count | cắt=   15 mẫu cắt=+282 (đã tắt máy phát)
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  0 / -  3 count | cắt=   15 mẫu cắt=+282 (đã tắt máy phát)
+
+Kết quả ramp-276: đỉnh đo +3 / -279 count, tổng 0 lần cắt, trạng thái cuối XA, mã lỗi 0x00
+Scope: 16 khung, 0 khung có cắt (DƯƠNG 0, ÂM 0)
+
+--- mức xung 7.651 V (dự kiến 280 count)
+  XA      err=0x00 mức0=328 RMS= 0.01A | đỉnh +  0 / -  1 count | cắt=   15 mẫu cắt=+282 (trước khi bơm)
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -283 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -282 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+  XA_LOI  err=0x04 mức0=328 RMS= 0.01A | đỉnh +  2 / -283 count | cắt=   18 mẫu cắt=-282 *** CẮT 3 lần, bán kỳ ÂM; trạng thái XA -> XA_LOI; mã lỗi 0x00 -> 0x04
+    SCOPE đỉnh +2 / -283 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -282 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -283 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -282 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +3 / -283 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -282 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -283 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+  XA_LOI  err=0x04 mức0=328 RMS= 0.01A | đỉnh +  3 / -283 count | cắt=   24 mẫu cắt=-282 *** CẮT 6 lần, bán kỳ ÂM
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -283 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -282 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -282 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -281 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+    SCOPE đỉnh +2 / -283 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -282 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+  XA_LOI  err=0x04 mức0=328 RMS= 0.01A | đỉnh +  2 / -283 count | cắt=   31 mẫu cắt=-282 *** CẮT 7 lần, bán kỳ ÂM
+  XA_LOI  err=0x04 mức0=328 RMS= 0.01A | đỉnh +  3 / -283 count | cắt=   32 mẫu cắt=-282 (đã tắt máy phát)
+  XA_LOI  err=0x04 mức0=328 RMS= 0.01A | đỉnh +  0 / -  1 count | cắt=   32 mẫu cắt=-282 (đã tắt máy phát)
+    SCOPE đỉnh +2 / -283 count, 4 mẫu |d|>=220, 3 mẫu xác nhận 50µs | CẮT bán kỳ ÂM ở mẫu -282 (t=4800 µs), từ mẫu đầu >=280: 150 µs, từ mẫu đầu >=220: 150 µs
+
+Kết quả ramp-280: đỉnh đo +3 / -283 count, tổng 17 lần cắt, trạng thái cuối XA_LOI, mã lỗi 0x04
+Scope: 17 khung, 17 khung có cắt (DƯƠNG 0, ÂM 17)
+  trễ từ mẫu đầu >=280 tới cắt: min 150 / max 150 µs (chưa tính thời gian tới mẫu đầu)
+==> CẮT ở mức dự kiến 280 count, đỉnh đo 283 count
+Máy phát: output TẮT. Log: sc_inject_20261208_091051.csv, scope: sc_scope_20261208_091051.csv

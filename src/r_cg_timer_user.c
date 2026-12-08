@@ -58,7 +58,9 @@ uint16_t outVoltage = 230;
 Global variables and functions
 ***********************************************************************************************************************/
 /* Start user code for global. Do not edit comment generated here */
-uint8_t TAU0_2flag = 0;
+//nhip vong main: ISR 50us tru 1, main chay khi <= 0 roi cong 20 (moc ke tiep = moc truoc + 1ms,
+//khong tinh tu luc xu ly xong). Am = vong main dang tre, chay bu ngay
+volatile int8_t TAU0_2flag = 0;
 #ifdef CURR_DIAG
 volatile uint16_t dgTick = 0;		//dem nhip TAU0 ch2 (50us), do thoi gian vong main
 #endif
@@ -104,7 +106,7 @@ static void __near r_tau0_channel2_interrupt(void)
 	dgTick++;
 #endif
 	sysClockRun();
-	if (TAU0_2flag)
+	if (TAU0_2flag > -100)
 		TAU0_2flag--;
     /* End user code. Do not edit comment generated here */
 }
@@ -220,11 +222,18 @@ void setDutyDEC(uint16_t duty) {
 	else
 		TDR03 = 0x320;
 }
-uint8_t checkTAU0_2flag(void) {
-	return TAU0_2flag;
+//0 = den gio chay vong main (giu nghia cu: main chay khi == 0)
+uint8_t __near checkTAU0_2flag(void) {
+	return (TAU0_2flag > 0) ? 1 : 0;
 }
-void setTAU0_2flag(void) {
-	TAU0_2flag = 20;
+//goi cuoi vong main: dat moc ke tiep = moc truoc + 20 nhip (1ms). Tre qua 1 vong (ghi flash, chuyen state)
+//thi chi bu toi da 1 vong, khong chay don dap
+void __near setTAU0_2flag(void) {
+	DI();
+	TAU0_2flag += 20;
+	if (TAU0_2flag < -20)
+		TAU0_2flag = -20;
+	EI();
 }
 void sysClockRun(void) {
 	if (sysCom.clock.tic < 20000)

@@ -79,11 +79,13 @@ const uint16_t overRMSratio[8] = { 320, 210, 155, 140, 130, 120, 110, 105 };
 const uint8_t overRMScntMAX[8] = { 2, 4, 6, 7, 8, 9, 11, 12 };
 //bao ve ngăn mach
 //muc 0 = ngan mach cung, cat ngay sau 1 mau (1 mau dong = 150us)
-const uint16_t currentADCMAXDIS[SHORT_LEVEL_NUM] = { 340, 290, 275, 250, 220 };
+//Nguong (count quanh currZero) <= 280: offset 1.6V (R26 4.7k) + LM358 (0.02..3.0V khi nong) chi con +-287 count,
+//nguong cao hon khong bat duoc ban ky duong khi nong. Cu (offset 2.5V): { 340, 290, 275, 250, 220 }
+const uint16_t currentADCMAXDIS[SHORT_LEVEL_NUM] = { 280, 275, 260, 250, 220 };
 uint16_t currentADCMAX[SHORT_LEVEL_NUM] = { 0 };
 uint8_t shortCntMAX[SHORT_LEVEL_NUM] = { 1, 3, 4, 5, 8 };
-//che do charge giu nguyen nhu cu, muc 0 trung voi muc 1 (330/3)
-const uint16_t currentADCMAXCHARGE[SHORT_LEVEL_NUM] = { 330, 330, 290, 280, 260 };
+//che do charge: muc 0 trung voi muc 1. Cu (offset 2.5V): { 330, 330, 290, 280, 260 }
+const uint16_t currentADCMAXCHARGE[SHORT_LEVEL_NUM] = { 280, 280, 270, 260, 250 };
 const uint8_t shortCntMAXDIS[SHORT_LEVEL_NUM] = { 1, 3, 4, 5, 8 };
 const uint8_t shortCntMAXCHARGE[SHORT_LEVEL_NUM] = { 3, 3, 6, 9, 15 };
 uint8_t overSHORTcnt[SHORT_LEVEL_NUM];
@@ -98,7 +100,9 @@ static uint16_t tempCnt = 0;
 static int32_t currSumD = 0;			//tong dCur trong cua so RMS (de bam muc 0)
 static uint16_t currWinPeak = 0;		//|dCur| lon nhat trong cua so
 uint16_t currZero = CURR_ZERO_ADC;		//muc 0A kenh dong (ADC): DUNG CHUNG cho ngan mach, RMS, log
-int16_t currZero16 = CURR_ZERO_ADC * 16;		//muc 0 x16 (loc)
+int16_t currZero16 = CURR_ZERO_ADC * 16;
+volatile uint8_t currHwErr = 0;			//1 = muc 0 do duoc lech xa CURR_ZERO_ADC: FW khong dung phan cung (chot den khi reset)
+static uint8_t currHwBadCnt = 0;
 static volatile uint32_t currMS = 0;	//tong d^2 (count^2) cua so 133 mau vua xong, ISR chot
 static volatile uint8_t currMSnew = 0;
 #ifdef CURR_DIAG
@@ -109,23 +113,66 @@ volatile uint32_t dgWinSq;
 volatile uint8_t dgNew = 0;
 volatile uint32_t dgIsrSum = 0;			//thoi gian ISR ADC (clock fCLK): tong, so lan, max. Main doc va xoa
 volatile uint16_t dgIsrN = 0, dgIsrMax = 0;
+//dinh duong / am cua dCur (count quanh currZero) tu lan main doc truoc, va lan cat ngan mach gan nhat (dau = ban ky)
+volatile int16_t dgPosPk = 0, dgNegPk = 0, dgLastD = 0, dgCutD = 0;
+volatile uint16_t dgCutN = 0;
+#define DG_PEAK(d)	do { dgLastD = (d); if ((d) > dgPosPk) dgPosPk = (d); if ((d) < dgNegPk) dgNegPk = (d); } while (0)
 static int32_t dgSum = 0;
 static uint32_t dgSq = 0;
 static uint16_t dgCnt = 0;
+#else
+#define DG_PEAK(d)
+#endif
+#ifdef CURR_SCOPE
+//scope kenh dong: ISR ghi vong moi mau dong = d x 4 | co (b0 mau xac nhan 50us, b1 mau lam cat).
+//|d| >= SCOPE_TRIG thi lay them SCOPE_N - SCOPE_PRE mau roi dung (scState 2), main gui khung roi cho trigger moi
+volatile int16_t scFrame[SCOPE_N + 3];	//[0] header (main ghi), [1] vi tri mau cu nhat, [2..] mau, [N+2] tong 16 bit
+volatile uint8_t scState = 0;			//0 ghi vong cho trigger, 1 dang lay sau trigger, 2 xong cho gui, 3 dang gui
+static uint8_t scIdx = 0, scLeft;
+static void scopePut(int16_t d, uint8_t f) {
+	if (scState >= 2)
+		return;
+	scFrame[2 + scIdx] = (int16_t) ((d * 4) | f);
+	scIdx = (uint8_t) ((scIdx + 1) & (SCOPE_N - 1));
+	if (scState == 0) {
+		if ((d >= SCOPE_TRIG) || (d <= -SCOPE_TRIG)) {
+			scState = 1;
+			scLeft = SCOPE_N - SCOPE_PRE;
+		}
+	} else if (--scLeft == 0) {
+		scFrame[1] = scIdx;
+		scState = 2;
+	}
+}
+#define SCOPE_PUT(d, f)	scopePut((d), (f))
+#else
+#define SCOPE_PUT(d, f)
 #endif
 //cat PWM cau H va push pull ngay trong ngat, khong cho main loop. level: muc bao ve da tac dong (0..4)
 static void shortCutNow(uint8_t level) {
-	logCutTotal++;
-	if (logCap == 0) {				//chup xung nay (xung sau trong dot chi chup khi main da lay xong)
-		logCap = 1;
-		logPostN = 0;
-		logCapLevel = level;
-		logCapDelay = logOverRun;
-		logCapTRD = TRD1;
-		logCapHVpre = HV_data.ADC;
-		logCapHVpost = 0;
-		if (level != 0)
-			logConfN = 0;
+#ifdef CURR_SCOPE
+	if (scState < 2)
+		scFrame[2 + ((scIdx - 1) & (SCOPE_N - 1))] |= 2;	//danh dau mau vua ghi la mau lam cat (moi lan ISR cat)
+#endif
+	//chi dem / chup 1 xung khi cau H dang chay that (xa: TRD output dang bat) hoac lan cat dau sau khi main xoa co (nap).
+	//Dong con cao sau khi da cat (cau H da tat, SYS_DIS_ERR) ISR van cat lap moi vai mau: khong dem, tranh phong so xung log
+	if ((outputShortFlag == 0) && ((TRDOER1 != 0xFF) || (shortFastConfirm == 0))) {
+		logCutTotal++;
+#ifdef CURR_DIAG
+		dgCutN++;
+		dgCutD = dgLastD;		//mau dong lam cat: > 0 ban ky duong, < 0 ban ky am
+#endif
+		if (logCap == 0) {			//chup xung nay (xung sau trong dot chi chup khi main da lay xong)
+			logCap = 1;
+			logPostN = 0;
+			logCapLevel = level;
+			logCapDelay = logOverRun;
+			logCapTRD = TRD1;
+			logCapHVpre = HV_data.ADC;
+			logCapHVpost = 0;
+			if (level != 0)
+				logConfN = 0;
+		}
 	}
 	TRDOER1 = 0xFF;		//ngat output TRD
 	P1_bit.no7 = 0;		//trang thai chan an toan giong PWMcontrol(0)
@@ -142,8 +189,9 @@ static void shortCutNow(uint8_t level) {
 uint16_t vbatMIN = 1920;
 uint16_t HVflt;
 uint16_t battflt;
-void LPF(uint16_t input, uint16_t *output, uint8_t numerator,
-		uint8_t denominator);
+//loc IIR out += (in - out) / 2^k, chia lam tron ve 0 nhu phep chia C (giong het LPF(in, &out, 1, 2^k) cu)
+//nhung bang dich bit, khong goi ham / chia 32 bit trong ISR. in, out <= 5085 nen vua int16
+#define LPF_SHIFT(in, out, k)	do { int16_t d_ = (int16_t) (in) - (int16_t) (out); 		(out) = (uint16_t) ((int16_t) (out) + ((d_ >= 0) ? (d_ >> (k)) : -((-d_) >> (k)))); } while (0)
 /* End user code. Do not edit comment generated here */
 
 /***********************************************************************************************************************
@@ -172,9 +220,9 @@ static void __near r_adc_interrupt(void)
 		else {
 			Vbat_data.counter = 0;
 			Vbat_data.sum = Vbat_data.sum >> 4;
-			Vbat_data.sum = Vbat_data.sum * 4971 / 1000;
+			Vbat_data.sum = (Vbat_data.sum * 81445UL) >> 14;	//= x * 4971 / 1000 dung tung bit voi x <= 1023 (da kiem ca 1024 gia tri), khong chia
 			//Vbat_data.RMS = (uint16_t) Vbat_data.sum;
-			LPF((uint16_t) Vbat_data.sum, &battflt, 1, 4);
+			LPF_SHIFT(Vbat_data.sum, battflt, 2);	//= LPF 1/4
 			Vbat_data.RMS = battflt;
 			Vbat_data.longSum += Vbat_data.RMS;
 			Vbat_data.sum = 0;
@@ -192,11 +240,9 @@ static void __near r_adc_interrupt(void)
 		break;
 	case 2:
 		HV_data.ADC = (ADCR >> 6);
-		HV_data.sum += HV_data.ADC;
 		if ((logCap == 1) && (logPostN >= LOG_POST_N - 2))
 			logCapHVpost = HV_data.ADC;	//HV ~1ms sau khi cat
-		LPF(HV_data.ADC, &HVflt, 1, 8);
-		HV_data.RMS = (uint16_t) ((uint32_t) HVflt * 573 / 1000);
+		LPF_SHIFT(HV_data.ADC, HVflt, 3);	//= LPF 1/8. HV_data.RMS = HVflt x 573 / 1000 tinh o main (hvRmsUpdate)
 		//HV_data.RMS = (uint16_t)((uint32_t)HVflt* 528 / 1000);
 //		if (HV_data.counter < 255)
 //			HV_data.counter++;
@@ -217,6 +263,8 @@ static void __near r_adc_interrupt(void)
 		if (shortConfirm) {
 			//mau xac nhan ngan mach muc 0 (moi mau cach nhau 50us): khong dua vao RMS / mang luu / bo dem muc 1-4
 			dCur = (int16_t) (ADCR >> 6) - (int16_t) currZero;
+			DG_PEAK(dCur);
+			SCOPE_PUT(dCur, 1);
 			if ((logCap == 0) && (logConfN < 3))
 				logConf[logConfN++] = (int8_t) (dCur >> 2);
 			confirmADC = (uint16_t) ((dCur < 0) ? -dCur : dCur);
@@ -237,6 +285,8 @@ static void __near r_adc_interrupt(void)
 		}
 		rawADC = (ADCR >> 6);
 		dCur = (int16_t) rawADC - (int16_t) currZero;	//dong co dau quanh muc 0 tu bam: dung chung cho ngan mach, RMS, log
+		DG_PEAK(dCur);
+		SCOPE_PUT(dCur, 0);
 #ifdef CURR_DIAG
 		{
 			int16_t d = (int16_t) rawADC - CURR_ZERO_ADC;	//chan doan: lech so voi muc danh dinh
@@ -309,6 +359,16 @@ static void __near r_adc_interrupt(void)
 					currZero16 = (CURR_ZERO_ADC - CURR_ZERO_DEV_MAX) * 16;
 				currZero = (uint16_t) ((currZero16 + 8) >> 4);
 			}
+			//kiem tra phan cung: |trung binh cua so| > CURR_HW_TOL (so sanh tong, khong chia)
+			if (currWinPeak < CURR_HW_CHECK_PEAK) {
+				if ((currSumD > (int32_t) CURR_HW_TOL * 133) || (currSumD < -(int32_t) CURR_HW_TOL * 133)) {
+					if (++currHwBadCnt >= CURR_HW_BAD_WIN) {
+						currHwBadCnt = CURR_HW_BAD_WIN;
+						currHwErr = 1;
+					}
+				} else
+					currHwBadCnt = 0;
+			}
 			currSumD = 0;
 			currWinPeak = 0;
 			//chot binh phuong trung binh, can bac 2 tinh o main (currRmsUpdate), khong lam trong ISR 50us
@@ -357,7 +417,7 @@ static void __near r_adc_interrupt(void)
 
 /* Start user code for adding. Do not edit comment generated here */
 //can bac 2 so nguyen = floor(sqrt(x)), dich bit 16 vong, khong chia
-uint16_t isqrt32(uint32_t x) {
+uint16_t __near isqrt32(uint32_t x) {
 	uint32_t r = 0, b = 1UL << 30;
 	while (b > x)
 		b >>= 2;
@@ -374,7 +434,7 @@ uint16_t isqrt32(uint32_t x) {
 //goi moi vong main: co cua so RMS moi (~20ms) thi tinh out_curr_data.RMS (x100 A), dat doneCalcuRMS, ghi vong log
 //MS < 3 count^2 (nhieu nen) -> RMS = 1 nhu cu. Con lai RMS = sqrt(MS) x CURR_GAIN_X1000 / 1000, tinh sqrt(MS x 64)
 //de giu 1/8 count (buoc ~1.4 don vi = 0.35% o tai dinh muc, thay vi 11.5 khi lay can nguyen roi moi nhan he so)
-void currRmsUpdate(void) {
+void __near currRmsUpdate(void) {
 	uint32_t s, ms64;
 	if (currMSnew == 0)
 		return;
@@ -410,17 +470,8 @@ void ADCdataInit(void) {
 	out_curr_data.RMS = 0;
 	out_curr_data.ADC = 0;
 }
-void LPF(uint16_t input, uint16_t *output, uint8_t numerator,
-		uint8_t denominator) {
-	int32_t diff = (int32_t) input - (int32_t) (*output);           // Tinh hieu
-	int32_t result = (*output) + (numerator * diff) / denominator; // Ap dung phep loc voi so nguyen
-	// Dam bao ket qua nam trong pham vi uint16_t
-	if (result < 0) {
-		*output = 0;
-	} else if (result > 65535) {
-		*output = 65535;
-	} else {
-		*output = (uint16_t) result;
-	}
+//goi moi vong main: HV (V) tu gia tri loc ISR. Truoc tinh trong ISR moi 150us (phep chia 32 bit), nay 1ms/lan
+void __near hvRmsUpdate(void) {
+	HV_data.RMS = (uint16_t) ((uint32_t) HVflt * 573 / 1000);
 }
 /* End user code. Do not edit comment generated here */

@@ -1,7 +1,14 @@
-# Kinh nghiệm: nạp ắc quy VRLA, UPS V9 C750 (FW 922)
+# Kinh nghiệm project UPS V9 C750 (FW 922): nạp ắc quy, đọc dòng, bảo vệ ngắn mạch, log lỗi
+
+**Mục lục theo chủ đề:**
+- Nạp ắc quy VRLA: mục 1–7, tóm tắt thay đổi ở mục 10.
+- Log lỗi data flash: mục 8, 9.
+- Bảo vệ ngắn mạch (các lần điều chỉnh): mục 11.
+- Test bảo vệ ngắn mạch bằng máy phát sóng (bước 1): mục 12.
+- Đọc dòng ra (offset, hệ số, RMS, nhịp vòng main): `Document/todo_doc_dong.md`.
 
 Đơn vị điện áp trong code: 10 mV cho cả bộ 24V (2730 = 27,30V).
-Ngày test: 2026-12-04, trên board có nguồn lưới. Dữ liệu và log nằm trong `Document/` và `Document/abs_sweep/`.
+Ngày test phần nạp: 2026-12-04, trên board có nguồn lưới. Dữ liệu và log nằm trong `Document/` và `Document/abs_sweep/`.
 
 ## 1. Thông số nạp chốt theo datasheet ắc quy
 
@@ -310,3 +317,138 @@ Báo cáo có 3 phần:
   - đóng gói lại `UPS_Log.exe` (8.3);
   - nội dung hướng dẫn trong giao diện nằm ở `HELP_EVENTS` của `ups_log_gui.py`.
 - Đổi định dạng bản ghi thì phải sửa đồng thời `r_log.c`, `ups_log.py` và `ke_hoach_log_flash.md`. Header dump có `FIRMWARE_VER` để phân biệt phiên bản.
+
+## 10. Nạp ắc quy: tóm tắt các thay đổi so với bản 9.2.1
+
+Chi tiết và số đo ở mục 1–7. Bảng này để tra nhanh khi sửa code nạp (`r_cg_userdefine.h`, `r_main.c`).
+
+| Hạng mục | Bản cũ (9.2.1) | Bản 922 | Lý do |
+|---|---|---|---|
+| Áp float | 2730 cố định | `VFLOAT_25C 2730`, bù −3,6/°C | Datasheet VRLA: −3 mV/°C/cell |
+| Áp hấp thụ / cân bằng | 3000 (30,0V) cố định, 5h (`timeOfChargeState 15` × 20 phút) | `VABS_25C 2900`, bù −6,0/°C, 4h (`ABS_TIME_20MIN 12`) | 30V vượt dải cycle, PI cũ dao động ở 29,9V |
+| Mốc nhiệt, kẹp | không bù | 25°C, kẹp 10–40°C | |
+| Cảm biến nhiệt | không có | cảm biến trong MCU, chỉ đo ở `SYS_CHARGE` | Board và bình chung hộp kim loại |
+| Lọc nhiệt cho bù | — | IIR 1/2048 (~20 phút) + trễ 0,3°C | Không chạy theo đợt nóng ngắn của board |
+| Ngưỡng nạp lại từ bulk | 2650 | `Vfloat(T) − 80` | Ở 40°C float chỉ 2676 |
+| Bulk → hấp thụ | khi `longRMS ≥ 2900` | khi `longRMS ≥ Vabs(T) − 40` | Ngưỡng cũ bằng đúng áp hấp thụ mới |
+| PI | Kp 1/2, Ki 1/6, float, reset khi đổi state | số nguyên Kp 1/8, Ki 1/12, chống bão hòa, không reset khi đổi state | Hết dao động 4,5 Hz, hết vọt 30,77V |
+| Điểm đặt | nhảy bậc | ramp 0,1 V/s (`VSET_RAMP_STEP 1`) | Chuyển state không vọt |
+| Vào `SYS_CHARGE` | TDR03 = 0 | giữ TDR03 = 0 (nạp max) | Không nạp max thì mạch nạp không khởi động |
+| Tự xả định kỳ | sau 30 ngày float | sau 90 ngày float (`AUTO_DIS_PERIOD_DAY`), tối đa 12h | |
+| Ngắt tự xả | | tải nhỏ (RMS < 20) ổn định 2 phút rồi `longRMS < 24,3V` liên tục 4 phút; bất kể tải: `< 23,0V` trong 2 s; hoặc hết 12h | |
+| Test mode (P1.0 = 0 hoặc `AA BB CC DD EE`) | float 2730 | float 2730 cố định, không bù nhiệt, ngưỡng nạp lại 2650 | |
+
+**Quyết định đã chốt, không đề xuất lại nếu không được hỏi:** chấp nhận vọt khoảng 30,5V lúc vào nạp (mục 5); bỏ khởi động mềm TDR03 = 0x320.
+
+## 11. Bảo vệ ngắn mạch: các lần điều chỉnh
+
+Code nằm trong ISR ADC (`r_adc_interrupt`, khe dòng, `r_cg_adc_user.c`) và `SYS_DIS` / `SYS_DIS_ERR` trong `r_main.c`. Đơn vị: count ADC quanh mức 0 `currZero`, 1 count ≈ 0,111 A (`CURR_GAIN_X1000 11075`). Dòng được lấy mẫu mỗi 150 µs (vòng khe ADC dòng → HV → Vbat, mỗi khe 50 µs).
+
+### 11.1. Lịch sử
+- **9.2.1 (port từ 9.1.7):** 5 mức ngưỡng (`SHORT_LEVEL_NUM`), thêm mức 340 / 2 mẫu khi xả. ISR cắt ngay output Timer RD và `SD_PP` khi phát hiện, main khóa PP/PWM khi `outputShortFlag` còn set.
+- **9.2.2 (port từ V11.0.1, chưa thử trên board lúc port):**
+  - Mức 0 khi xả: xác nhận nhanh 3 mẫu liên tiếp cách nhau 50 µs (`SHORT_CONFIRM_SAMPLES 3`), giữ ADC ở kênh dòng. Mẫu xác nhận nào dưới ngưỡng thì bỏ (`logRejectTotal`), để lọc xung nạp tụ của adapter AC/DC.
+  - Số mẫu mỗi mức khi xả `{1, 3, 4, 5, 8}`, khi nạp `{3, 3, 6, 9, 15}`.
+  - Gom việc cắt vào `shortCutNow()`. Khi xả thì giữ push-pull để thử lại nhanh, khi nạp thì tắt luôn PP.
+  - Thử lại cầu H: cắt, giữ tắt 5 ms (`SHORT_RETRY_HOLD_MS`), bật lại. Tối đa 2 lần thử lại (`SHORT_RETRY_MAX`), tức 3 xung mỗi đợt. Lần thứ 3 thì chốt lỗi 0x04 (`SYS_DIS_ERR`, 5 tiếng bíp). Sau 1 s không cắt (`SHORT_RETRY_QUIET_MS`) thì đếm lại từ đầu.
+  - Chốt 0x04 đủ 3 đợt (`SHORT_LATCH_MAX`, bộ đếm riêng `shortLatchCnt`) thì ép `errCnt = 4`. Hết 7 s ở `SYS_DIS_ERR` thì vào `SYS_STOP`, rồi `SYS_OFF` (tắt nguồn MCU). Chưa đủ 3 đợt thì sau 7 s tự về `SYS_DIS`.
+- **Đổi phần cứng R26 10k → 4,7k (05/12/2026):** offset U4B từ 2,5V xuống 1,599V (`CURR_ZERO_ADC` 512 → 327), để LM358 không cắt đỉnh bán kỳ dương. Biên độ bảo đảm ±287 count kể cả khi nóng. Ngưỡng hạ theo:
+  - Xả `{280, 275, 260, 250, 220}` (cũ `{340, 290, 275, 250, 220}`).
+  - Nạp `{280, 280, 270, 260, 250}` (cũ `{330, 330, 290, 280, 260}`).
+  - FW này chỉ dùng cho board đã đổi R26. Nạp nhầm cho board cũ thì FW tự báo lỗi 0x07. Chi tiết ở `Document/todo_doc_dong.md`, mục 5.
+- **Mức 0 dùng chung (05/12/2026):** ngắn mạch, RMS và log cùng dùng `currZero` tự bám (đóng băng khi đỉnh cửa sổ ≥ 100 hoặc đang ngắn mạch).
+
+### 11.2. Hướng đã bỏ và hướng tiếp theo
+- **Đã bỏ:** phát hiện ngắn mạch bằng sụt áp HV (C19 0,1 µF trên HV_FB, PP bơm lại bus nên không tin cậy); phân loại theo dạng dòng (chưa có dữ liệu oscilloscope).
+- **Giới hạn của cách làm bằng FW:** lấy mẫu 150 µs, xác nhận thêm 150 µs nên cắt sau 150–300 µs. MOSFET cầu H (FMH16N50E) chỉ được hạn dòng bằng NTC1 + NTC2 (2 × 2,5 Ω). Mỗi đợt có 3 xung, nên chịu tối đa 9 xung trước khi khóa.
+- **Hướng phần cứng ưu tiên:** comparator cửa sổ trên I_out (RC khoảng 10 µs) → P137 / INTP0 (đang trống) → cắt cưỡng bức Timer RD. Không dùng được comparator trong RL78 vì chân IVCMP0/1 trùng chân PWM P17/P13.
+
+### 11.3. Điều cần biết khi đọc kết quả bảo vệ (rút ra từ test ở mục 12)
+- **Mỗi lần cắt, bộ đếm các mức về 0** (`memset(overSHORTcnt)`). Nếu dòng vẫn cao, ISR tiếp tục cắt sau mỗi 3–8 mẫu, kể cả khi cầu H đã tắt và cả trong `SYS_DIS_ERR`. Việc cắt lặp này vô hại, cứ để nguyên. Trước 2026-12-08 mỗi lần cắt lặp đều được đếm vào `logCutTotal` / `dgCutN`, nên số xung trong log bị phồng (5, 15 thay vì 3). **Đã sửa:** chỉ đếm và chụp mẫu khi cầu H đang chạy thật (mục 12.5).
+- **Với dòng tăng chậm (sin đỉnh khoảng 300), các mức đếm mẫu (mức 3: 250 / 5 mẫu, hoặc mức 4: 220 / 8 mẫu) cắt trước mức 0.** Log flash bản #47 ghi mức 3: mẫu tăng dần 144 → 272 rồi cắt, chưa tới 280. Mức 0 chỉ cắt trước khi dòng tăng nhanh (ngắn mạch cứng).
+- **Lần cắt đầu ở mức 1–4 không đi qua xác nhận 50 µs.** Sau khi cắt, `outputShortFlag = 1` nên ISR không mở xác nhận nhanh nữa cho tới lần bật lại.
+
+## 12. Test bảo vệ ngắn mạch bước 1: bơm tín hiệu vào CT2 (2026-12-08)
+
+Mục đích: kiểm tra đường phát hiện và cắt của FW mà không có dòng lớn. Board xả không tải.
+
+### 12.1. Cách đấu và công cụ
+- **Máy phát UNI-T UTG932E** (báo `UTG900E`, fw 3.06), USB, điều khiển qua NI-VISA (`C:\Windows\System32\visa64.dll`; pyvisa không tự tìm thấy, phải chỉ đường dẫn). Lệnh SCPI dùng được: `:CHANnel1:BASE:WAVe SINe|SQUare|PULSe`, `:BASE:FREQuency`, `:BASE:AMPLitude` (Vpp), `:BASE:OFFSet`, `:BASE:DUTY` (vuông, nhận 1–99 %), `:CHANnel1:OUTPut ON|OFF`, `:CHANnel1:MODe CONTinue`. **Không dò ra lệnh burst** (`:BURSt:*` đều lỗi).
+- **Đấu:** máy phát → trở nối tiếp → net CT2 (đầu trên R24 47 Ω), GND máy phát chung GND board.
+  - Với 330 Ω: 10,9 / 11,3 count/Vpp (dương / âm). Mức tối đa ±10V chỉ được khoảng 220 count, **không tới ngưỡng 280**.
+  - Với 330 Ω // 330 Ω (165 Ω): **18,3 count/Vpp** cả hai cực tính. 300 count ứng với xung khoảng 8,2V hoặc sin 16,4 Vpp.
+- **FW test** (bật `CURR_DIAG`, tự bật `CURR_SCOPE`):
+  - Khung 500 ms (0xAA): đỉnh dương / âm, số lần cắt, mẫu làm cắt (dấu = bán kỳ), trạng thái, mã lỗi.
+  - Khung scope (`AB CD`): chụp 128 mẫu dòng thô quanh lúc |d| ≥ `SCOPE_TRIG` (150): 32 mẫu trước, 96 mẫu sau (khoảng 4,8 ms + 14 ms). Mỗi mẫu = d × 4 | cờ; cờ b0 = mẫu xác nhận 50 µs, b1 = mẫu làm cắt. Cuối khung có tổng 16 bit.
+  - Tốn khoảng 260 byte RAM. Flash còn trống 38 byte (`.RLIB` kết thúc ở 0x3FD9). **Bản phát hành phải tắt `CURR_DIAG`.**
+- **Tool** `tools/sc_inject.py COMx <lệnh>`:
+  - `noise`: đo nhiễu nền khi tắt máy phát.
+  - `gain`: sin 50 Hz biên độ nhỏ để đo count/Vpp, lưu `tools/sc_gain.json`.
+  - `pulse --pol +|- --peak N`: xung vuông, offset cân để trung bình = 0 (CT không truyền DC). Mặc định 1 ms, lặp 10 Hz.
+  - `ramp`: tăng dần đỉnh xung tới khi cắt.
+  - `sine --peak N`: sin 50 Hz liên tục.
+  - `listen`: chỉ nghe, dùng cho bước 2–3 với tải thật.
+  - Mọi lệnh đều tắt output máy phát khi kết thúc, kể cả khi Ctrl+C. Log ghi ra `sc_inject_*.csv` (khung 500 ms) và `sc_scope_*.csv` (từng mẫu).
+- **Log của lần test này:** `tools/logs/sc_buoc1_20261208/`.
+
+### 12.2. Lưu ý khi bơm tín hiệu
+- **Bảo vệ quá tải RMS báo trước nếu bơm sin lâu:** 100 % = 3,73 A ≈ 34 count RMS, nên sin đỉnh khoảng 48 count giữ vài trăm ms là báo lỗi 0x01. Vì vậy:
+  - đo hệ số bằng sin nhỏ (đỉnh ≤ 40 count), bật từng bước rồi tắt;
+  - test cắt bằng xung hẹp (duty 1 %, RMS thấp).
+- **Muốn tách riêng mức 0 thì phải dùng xung 0,3 ms** (tối đa 2 mẫu 150 µs). Với xung 1 ms, các mức 2/3 (4–5 mẫu) sẽ cắt trước khi đỉnh khoảng 260.
+- Xung cân offset trung bình bằng 0 nên mức nền lệch nhẹ, làm `currZero` lệch 3–6 count sau khi bơm. Đây là do dạng sóng thử, không phải lỗi FW.
+- **Đã chốt 3 đợt thì máy tắt hẳn (`SYS_OFF`),** phải bật lại bằng nút. Mỗi lần bật nguồn chỉ thử được 2 đợt chốt còn giữ máy chạy.
+
+### 12.3. Kết quả
+
+| Bài | Tín hiệu | Kết quả |
+|---|---|---|
+| Nhiễu nền | tắt máy phát | đỉnh ±3 count, mức 0 = 328 (danh định 327) |
+| Tín hiệu có vào ADC | sin 50 Hz 0,1–3,8 Vpp | tuyến tính, lệch hai cực tính 0–4 % → **đạt** |
+| Mức 4 | xung âm 3 ms, đỉnh −228 (trở 330 Ω) | cắt ở mẫu thứ 8 ≥ 220 (sau 1050 µs), chỉ bán kỳ ÂM, 7/7 khung; chốt 0x04 sau xung thứ 3 → **đạt** |
+| Mức 0, bán kỳ dương | xung dương 1 ms, đỉnh 304–308 | 23/23 khung cắt ở bán kỳ DƯƠNG: mẫu đầu ≥ 280 + 3 mẫu xác nhận 50 µs → cắt **150 µs** sau mẫu đầu; chốt 0x04 → **đạt** |
+| Mức 0, bán kỳ âm | xung âm 1 ms, đỉnh −307 … −311 | 24/24 khung cắt ở bán kỳ ÂM, 150 µs; chốt 0x04 → **đạt** |
+| Mức 2/3 | xung dương 1 ms, đỉnh 259–265 | cắt sau 450–600 µs (4–5 mẫu), đúng bảng mức → **đạt** |
+| Ngưỡng mức 0, dương | xung 0,3 ms, quét 264 → 284 | đỉnh ≤ 280: không cắt (mẫu 280 mở xác nhận nhưng mẫu xác nhận 279 nên bị bỏ); đỉnh 282–284: cắt 16/17 khung → **ngưỡng đúng 280** |
+| Ngưỡng mức 0, âm | xung 0,3 ms, quét −276 → −283 | −279: không cắt; −281 … −283: cắt 17/17 → **ngưỡng đúng 280** |
+| Lọc xung ngắn | xung 0,3 ms, mẫu đầu rơi muộn | mẫu xác nhận thứ 3 rơi sau khi xung hết → không cắt (1/17 khung), đúng chức năng lọc |
+| Chuỗi chốt → tắt máy | sin 50 Hz liên tục, đỉnh ±300 | đây là đợt chốt thứ 3 trong lần bật nguồn: XA → XA_LOI (0x04) → sau khoảng 3 s vào STOP → máy tắt → **đạt** |
+
+**Chưa làm ở bước 1:**
+- Đo bằng oscilloscope thời gian thật từ lúc vượt ngưỡng tới lúc `P1.7` / `SD_PP` tắt. Tính theo FW là 150 µs cộng 0–150 µs chờ khe lấy mẫu.
+- Chạy sin liên tục từ lúc vừa bật nguồn để thấy đủ 3 đợt chốt (lần này board đã chốt 2 đợt trước đó).
+- ~~Đọc log flash sau test~~: đã làm, xem mục 12.4.
+
+### 12.4. Log flash sau test (đọc 2026-12-08, `tools/logs/sc_buoc1_20261208/ups_log_report.txt` và `.bin`)
+- **Mẹo đọc log khi máy đang xả:** FW không trả log khi PWM cầu H đang chạy. Bơm vài xung 300 count để máy vào XA_LOI (PWM tắt khoảng 7 s) rồi đọc ngay trong khoảng đó. Lần này lúc đọc máy đã ở NẠP nên không cần.
+- **Đối chiếu bản ghi ngắn mạch với các bài test:**
+
+| Bản | Mức cắt, đỉnh | Bài test | Số xung log ghi | Kết quả log |
+|---|---|---|---|---|
+| #41 | mức 4, −228, trễ 8 mẫu | xung âm 3 ms (330 Ω) | 5 | chốt 0x04 |
+| #43 | mức 0, +304, 3 mẫu xác nhận 304 304 300 | xung dương 1 ms | 5 | chốt 0x04 |
+| #44 | mức 3, +260, trễ 5 mẫu | ramp xung 1 ms, đỉnh khoảng 260 | 3 | chốt lần 3 → khóa STOP |
+| #46 | mức 0, +280 (log làm tròn 4 count), xác nhận 280 280 280 | ramp xung 0,3 ms, đỉnh 282–284 | 3 | chốt 0x04 |
+| #47 | mức 3, mẫu tăng dần 144 → 272 | sin 50 Hz liên tục | 15 | chốt lần 3 → khóa STOP |
+| #48 | mức 0, −296, ở trạng thái khởi tạo | sin vẫn đang bơm khi máy khởi động lại sau SYS_OFF | 1 | kết thúc khi rời chế độ xả |
+
+- **Bài xung âm 1 ms và ramp âm không có bản ghi riêng:** đúng luật `SHORT_HOLD_MIN` (cùng kết quả trong 60 phút thì chỉ ghi chi tiết 1 lần, các lần sau chỉ cộng bộ đếm). Bộ đếm tích lũy: chốt 0x04 19 lần, mẫu xác nhận bị loại 340 (phần lớn từ ramp quanh ngưỡng 280).
+- **Số xung mỗi đợt bị đếm phồng** (đã nói ở mục 11.3): log ghi 5 và 15 xung, trong khi cầu H chỉ bật lại tối đa 3 lần mỗi đợt. Lý do: `SH_NPULSE` tính từ `logCutTotal`, mà ISR vẫn cắt lặp khi dòng còn cao. Dòng "Tổng số xung ngắn mạch cầu H đã chịu" (48) cũng bị phồng theo. **Đã sửa cùng ngày, xem mục 12.5.**
+- **Chẩn đoán "nghi MOSFET cầu H chập" ở #41, #47, #48 là sai khi test bằng máy phát:** tín hiệu bơm vào CT vẫn còn sau khi cắt, nên dòng "không về 0". Khi ngắn mạch thật (bước 2–3) thì luật này vẫn đúng. Khi đọc log của bài bơm tín hiệu thì bỏ qua dòng chẩn đoán này.
+- Đã sửa nhãn báo cáo `ups_log.py` từ "ADC−512" thành "count quanh mức 0" (mức 0 bây giờ là `currZero` khoảng 327).
+
+### 12.5. Sửa lỗi đếm phồng số xung ngắn mạch và thử lại (2026-12-08)
+- **Sửa** (`shortCutNow()`, `r_cg_adc_user.c`): việc cắt vẫn làm mỗi lần ISR phát hiện. Nhưng chỉ cộng `logCutTotal` / `dgCutN` và chụp mẫu cho log khi `outputShortFlag == 0` và:
+  - `TRDOER1 != 0xFF` (output Timer RD đang bật, tức cầu H đang chạy), **hoặc**
+  - `shortFastConfirm == 0` (chế độ nạp: giữ cách đếm cũ, 1 lần cho mỗi lần main xóa cờ).
+- **Lý do không chỉ xét `outputShortFlag`:** ở `SYS_DIS_ERR` main xóa `outputShortFlag = 0` mỗi vòng, trong khi cầu H đã tắt. Nếu chỉ xét cờ thì vẫn đếm thêm khoảng 1 lần mỗi ms.
+- **ROM:** `.RLIB` kết thúc ở 0x3FE9, còn 22 byte (khi bật `CURR_DIAG` + `CURR_SCOPE`).
+- **Thử lại trên board** (trở 165 Ω, log `tools/logs/sc_buoc1_20261208/retest_*.txt`):
+
+| Bài | Trước khi sửa | Sau khi sửa |
+|---|---|---|
+| Xung dương 1 ms, đỉnh 300, bơm 3 s | bộ đếm cắt +49, log 5 xung | **+3** (1 cắt + 2 thử lại), chốt 0x04, bộ đếm đứng yên suốt XA_LOI dù máy phát vẫn bơm; log #52: **3 xung** (xung 2 sau 99 ms, xung 3 sau 195 ms) |
+| Sin 50 Hz liên tục, bơm 2 s | khoảng 900 lần mỗi 500 ms, log 15 xung | **+3**, chốt 0x04, bộ đếm đứng yên (không có bản ghi riêng vì `SHORT_HOLD_MIN`) |
+
+- Scope (`CURR_SCOPE`) vẫn đánh dấu mọi lần ISR cắt, nên số khung có cắt trên scope nhiều hơn số đếm. Đây là chủ ý, để thấy hành vi ISR.
+- Bộ đếm tích lũy "tổng số xung cầu H đã chịu" của board này (66) vẫn còn phần phồng từ các test trước khi sửa. Muốn số liệu sạch thì xóa log (`ups_log.py COMx --clear`) trước bước 2.
