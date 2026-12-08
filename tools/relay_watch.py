@@ -7,6 +7,7 @@ Phím (cửa sổ console Windows):
     l   giả mất lưới   (AA BB CC DD E5 01) - lưới vẫn có điện = lưới sụt
     k   bỏ giả mất lưới (AA BB CC DD E5 00)
     a   ép tự xả       (AA BB CC DD E6 00)
+    w / 9  treo main -> reset WDT (AA BB CC DD E7, cần thêm #define TEST_WDT_RESET)
     q   thoát
 
 Khung mỗi cửa sổ RMS 20 ms: 0xAA + 14 x uint16 (little endian) + checksum (tổng 28 byte & 0xFF), 115200 8N1.
@@ -31,8 +32,8 @@ STATE = {0: "INIT", 1: "XA", 2: "XA_LOI", 3: "STOP", 4: "OFF", 5: "NAP", 6: "NAP
          7: "TU_XA", 8: "STARTUP"}
 DIS_SUB = {0: "WAIT", 1: "RELAY_ON", 2: "PP_ON", 3: "CHECK_PP", 4: "PWM_ON", 5: "CHECK_LINE"}
 CMD = {"l": b"\xAA\xBB\xCC\xDD\xE5\x01", "k": b"\xAA\xBB\xCC\xDD\xE5\x00",
-       "a": b"\xAA\xBB\xCC\xDD\xE6\x00"}
-CMD_TXT = {"l": "GIA MAT LUOI", "k": "BO GIA MAT LUOI", "a": "EP TU XA"}
+       "a": b"\xAA\xBB\xCC\xDD\xE6\x00", "w": b"\xAA\xBB\xCC\xDD\xE7"}
+CMD_TXT = {"l": "GIA MAT LUOI", "k": "BO GIA MAT LUOI", "a": "EP TU XA", "w": "TREO MAIN (RESET WDT)"}
 
 
 def sub_txt(state, sub):
@@ -62,7 +63,7 @@ def main():
     csv = open(fn, "w", encoding="utf-8")
     csv.write("pc_time,seq,rms,state,sub,bits,idleWin,cnt,chgWaitS,chgErrLvl,vbat,hv,day,err,btn\n")
     print("Ghi:", fn)
-    print("Phim: l = gia mat luoi, k = bo gia, a = ep tu xa, q = thoat\n")
+    print("Phim: l = gia mat luoi, k = bo gia, a = ep tu xa, w hoac 9 = treo main (reset WDT), q = thoat\n")
     buf = bytearray()
     seq_base = None
     seq_prev = None
@@ -75,6 +76,7 @@ def main():
         while True:
             while msvcrt.kbhit():
                 ch = msvcrt.getwch().lower()
+                ch = {"ư": "w", "9": "w"}.get(ch, ch)     # Unikey Telex bien w thanh ư; 9 = phim thay the
                 if ch == "q":
                     csv.close()
                     return

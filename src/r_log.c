@@ -23,6 +23,9 @@ uint8_t logResf;
 /* dau "da tat may": dat o SYS_OFF (sau clearPowerMCU_ON 5V tut tu tu -> reset LVD la binh thuong).
  * LVIRF = 1 nghia la VDD chua xuong duoi POR nen RAM con giu -> dau con doc duoc */
 uint16_t logOffMark;
+/* giu nguon khi reset luc dang xa (r_main.c): dau dang xa + so lan tu chay lai (kem ban dao chong RAM rac) */
+uint16_t disMark;
+uint8_t disRsCnt, disRsCntN;
 #pragma section
 
 /* ------------------------------------------------------------------ hang so */
@@ -838,6 +841,8 @@ void __near logTask(void) {
 			b = ((logResf == 0x01) && (logOffMark == LOG_OFF_MAGIC)) ? 0 : logResf;
 			if (!(logResf & 0x01))
 				logOffMark = 0;		/* POR: RAM rac */
+			if (disResumeBoot)
+				b |= LOG_RESF_RESUME;	/* reset luc dang xa, may da tu giu nguon va chay lai */
 			if (logOn())
 				bootEvent(b);
 		}

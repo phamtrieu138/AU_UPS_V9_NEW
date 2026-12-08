@@ -560,3 +560,38 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
 - **Để sau:**
   - Với lỗi khi sạc, relay buộc phải cắt dòng lỗi. Có thể ra lệnh nhả sao cho tiếp điểm mở đúng lúc dòng qua 0, nhưng cần đo thời gian nhả của K1 trước. Có diode D9 kẹp cuộn dây thì thời gian này dao động vài ms.
   - Phần cứng: mắc zener nối tiếp D9 để relay nhả nhanh hơn; RC snubber hoặc varistor song song tiếp điểm phía lưới; chọn relay chịu được tải motor.
+
+## 18. Giữ nguồn khi reset lúc đang xả (2026-12-08, nhánh `fix/giu-nguon-khi-reset`)
+
+- **Vấn đề:** khi mất lưới, MCU sống nhờ chốt `ON_24V_MCU` (P0.0). Reset bất kỳ (WDT, lệnh lạ, nhiễu) làm chân này thả, `main()` lại ghi `ON_24V_MCU = 0`, máy đứng ở `SYS_INIT` chờ nút, 5V tắt sau khoảng 200 ms. Kết quả: UPS tắt ngang lúc đang cấp điện cho cửa, phải có người bấm nút.
+- **Sửa:**
+  - Ba biến trong RAM không khởi tạo (`LOG_NOINIT`, `r_log.c`, cùng chỗ `logResf` / `logOffMark`): `disMark` (= `DIS_MARK_MAGIC` 0xD15A khi đang xả), `disRsCnt` / `disRsCntN` (số lần đã tự chạy lại và bản đảo). `cstart` không xóa vùng này, nên giá trị còn qua reset nếu VDD chưa xuống mức POR.
+  - `disMarkTask()` mỗi vòng main: ở `SYS_DIS` / `SYS_DIS_ERR` thì đặt dấu (và khởi tạo cặp đếm nếu không hợp lệ). Ở nạp, tự xả, `SYS_STOP`, `SYS_OFF` thì xóa dấu và cặp đếm. Ở `SYS_STARTUP` / `SYS_INIT` không làm gì. Xả ổn định 10 phút (`DIS_RESUME_OK_MS`) thì đếm về 0.
+  - Đầu `R_MAIN_UserInit` (việc đầu tiên sau `hdwinit` + `cstart`): tự chạy lại khi **đủ tất cả** điều kiện:
+    - RESF có WDT / lệnh lạ / parity RAM / truy cập trái phép (`RESF_RESUME_BITS` 0x96).
+    - **Không** có LVD (`RESF_LVD` 0x01).
+    - Nút **không** đang bấm (`PB == 0`).
+    - Dấu đúng, cặp đếm hợp lệ, `disRsCnt < DIS_RESUME_MAX` (3).
+  - Khi tự chạy lại: `ON_24V_MCU = 1`, xóa dấu (dùng một lần, `SYS_DIS` đặt lại), tăng đếm, bỏ `SYS_STARTUP` / `SYS_INIT`, vào thẳng `SYS_DIS` (đủ trình tự `DIS_WAIT` → PWM, vì reset đã tắt PP / PWM / relay). Ở `DIS_WAIT` lúc `cnt` = 100: Vbat < `DIS_RESUME_VMIN` (18 V) thì sang `SYS_STOP`.
+  - Log: bit 0x40 trong byte RESF của bản ghi khởi động = đã tự chạy lại. `tools/ups_log.py` in dòng "Reset lúc đang xả: máy tự giữ nguồn…".
+  - Test: `#define TEST_WDT_RESET`, lệnh UART `AA BB CC DD E7` làm main treo (ngắt vẫn chạy) → reset WDT. `tools/relay_watch.py` phím `9` (hoặc `w`).
+- **Các lỗi gặp khi test (đều do code, đã sửa):**
+  1. Cặp đếm `disRsCnt` / `disRsCntN` là RAM rác sau POR, chỉ được khởi tạo khi đi qua nạp / tắt. Bật bằng nút lúc mất lưới thì vào thẳng `SYS_DIS` với cặp đếm sai → lần reset sau không tự chạy lại, máy tắt. Sửa: `SYS_DIS` khởi tạo cặp đếm nếu không hợp lệ.
+  2. **Nguy hiểm:** bản đầu nhận mọi RESF ≠ 0, kể cả LVD. Dấu còn trong RAM (máy tắt giữa lúc xả khi test, VDD không về 0 do 5V tụt chậm / USB-TTL cấp ngược). Lần bấm nút bật sau đó MCU thấy reset LVD + dấu → đi đường tự chạy lại, bỏ `STARTUP` / `INIT`. Ở `SYS_DIS`, vòng đầu nút chưa qua lọc nhiễu (đọc là đã thả, `released = TRUE`), nút giữ thêm 0,5 s bị hiểu là bấm tắt → `SYS_STOP`: máy "bấm không lên", lần sau mới bấm được. Bản cũ (`develop`) nạp cùng quy trình thì lên bình thường. Sửa: loại LVD, thêm điều kiện nút không bấm, dấu dùng một lần.
+  - Bài học: biến trong RAM không khởi tạo phải coi là rác ở **mọi** đường vào (không chỉ POR), và mọi đường tắt có chủ đích phải xóa dấu. Đường khởi động khác thường phải kiểm cả tình huống người đang bấm nút.
+  - Khi test: USB-TTL chỉ nối TX / RX / GND. Chân TX của adapter khi cổng COM chưa mở có thể cấp ngược vào MCU, làm MCU kẹt nửa vời và RAM còn giữ.
+- **Test trên bo (bản e521a0b + `TEST_RELAY` + `TEST_WDT_RESET`, log `tools/logs/relay_20261208_164555.csv`):**
+  - Bật bằng nút lần đầu sau khi nạp (rút E2 Lite, không USB-TTL): 2/2 lần lên. Đạt.
+  - Reset WDT lúc đang xả không tải: khung UART có lại sau khoảng 60 ms, vào thẳng `XA` / `WAIT` (không qua `STARTUP`), PWM bật lại sau khoảng 2,9 s. Đạt.
+  - Sau khi tự chạy lại, bấm nút tắt rồi bật: tắt bình thường, bật đi qua `STARTUP` → `INIT`. Đạt.
+  - Reset 4 lần liên tiếp: 3 lần tự chạy lại, lần 4 khởi động thường, 5V mất, máy tắt. Bấm nút bật lại bình thường. Đạt.
+  - Reset WDT lúc có lưới (5 lần): luôn `STARTUP` → `INIT` → `NAP`. Đạt.
+  - Log flash (`tools/ups_log_20261208_165154.bin`): mọi lần tự chạy lại có bản "KHỞI ĐỘNG BẤT THƯỜNG" RESF 0x50 (WDT + bit 0x40) và dòng "Reset lúc đang xả: máy tự giữ nguồn…". Reset lúc có lưới (0x10) và LVD (0x01) không có bit 0x40. Đạt.
+  - Reset lúc motor đang chạy bằng inverter: tự chạy lại, motor dừng vài giây (đầu ra mất khoảng 2,9 s), RMS lớn nhất 4,40 A, không lỗi. Đạt (đúng giới hạn đã biết).
+  - Lỗi phụ ở log: khi tự chạy lại, máy vào xả ngay vòng đầu nên bản ghi khởi động có Vbat 0,00 V, phiên xả ghi Vbat đầu phiên / thấp nhất 14,4–14,8 V (bộ lọc Vbat chưa lên, dễ đọc nhầm là bình sụt). Sửa: chờ khoảng 50 ms (50 nhịp 1 ms, có `R_WDT_Restart`) trước vòng main khi tự chạy lại. Test lại (`tools/ups_log_20261208_165601.bin`, #88–#89): Vbat 25,18 V, đầu phiên 25,23 V. Đạt.
+  - Chưa test: reset do lệnh lạ / lỗi RAM (chỉ rà code).
+- **Hệ quả cần biết:**
+  - Đầu ra vẫn ngắt khoảng 2,9 s khi tự chạy lại; cửa đang chạy sẽ dừng (cửa cuốn không tự chạy lại sau khoảng 1 s mất điện). Tính năng chỉ tránh UPS tắt hẳn.
+  - Reset do LVD lúc đang xả (bình sụt làm 5V tụt) không tự chạy lại: cố ý, vì lúc đó nguồn không đủ.
+  - Mất trạng thái quy tắc 4 h không tải (`battMinCal`) và `errCnt` sau khi tự chạy lại.
+  - Lúc reset, các chân cầu H / PP thả nổi trong vài ms khi bus HV đang có áp. Test không thấy hiện tượng lạ, nhưng nên kiểm điện trở kéo trên sơ đồ.

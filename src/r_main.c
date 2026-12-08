@@ -111,6 +111,12 @@ static uint8_t chgErrLvl = 0;		//so lan loi nap lien tiep (kep CHG_ERR_LVL_MAX)
 static uint16_t chgWaitS = 0;		//giay con lai truoc khi duoc hut relay lai
 static uint16_t chgOkS = 0;			//giay relay hut on dinh khong loi
 static void chargeErrWaitTask(void);
+//giu nguon khi reset luc dang xa (dau trong RAM khong khoi tao, r_log.c)
+uint8_t disResumeBoot = 0;		//1: lan khoi dong nay la tu chay lai sau reset luc dang xa
+#ifdef TEST_WDT_RESET
+volatile uint8_t testWdtHang = 0;	//UART E7: main treo -> reset WDT
+#endif
+static void disMarkTask(void);
 #ifdef TEST_RELAY
 volatile uint8_t testFakeLine = 0;		//UART E5 <n>: 1 = gia mat luoi (lineFlag = 0 du LINE_IN = 1)
 volatile uint8_t testAutoDisNow = 0;	//UART E6: ep tu xa (chargeState = 2, du so ngay)
@@ -161,13 +167,33 @@ void main(void)
 	shortConfirm = 0;
 	BUZZER = 0;
 	RELAY = 0;
-	ON_24V_MCU = 0;
+	ON_24V_MCU = disResumeBoot ? 1 : 0;
 	SD_PP = 0;
 	LED_GREEN = 1;
 	LED_YELLOW = 1;
 	LED_RED = 0;
-	sysCom.state = SYS_STARTUP;
-	sysCom.stateOld = SYS_STARTUP;
+	if (disResumeBoot) {
+		//cho ~50ms cho loc Vbat / HV on dinh (duong thuong co 500ms SYS_STARTUP): log ban khoi dong, dau phien xa
+		//va kiem Vbat khong doc gia tri dang len tu 0 (test 2026-12-08: log ghi Vbat 0V / 14.4V)
+		uint8_t n = 0;
+		while (n < 50) {
+			if (checkTAU0_2flag() == 0) {
+				currRmsUpdate();
+				hvRmsUpdate();
+				R_WDT_Restart();
+				setTAU0_2flag();
+				n++;
+			}
+		}
+		//bo SYS_STARTUP (doc chan test P1.0) va SYS_INIT: vao xa du trinh tu (reset da tat PP / PWM / relay)
+		timeOfChargeState = ABS_TIME_20MIN;
+		SOC = 5;
+		sysCom.state = SYS_DIS;
+		sysCom.stateOld = SYS_DIS;
+	} else {
+		sysCom.state = SYS_STARTUP;
+		sysCom.stateOld = SYS_STARTUP;
+	}
 	while (1U) {
 		if (checkTAU0_2flag() == 0) {
 #ifdef CURR_DIAG
@@ -183,6 +209,12 @@ void main(void)
 			currDiagTask();
 #endif
 			uartSendData();
+#ifdef TEST_WDT_RESET
+			if (testWdtHang) {
+				while (1) {		//khong DI: ngat TRD / ADC / ngan mach van chay nhu khi main treo that
+				}
+			}
+#endif
 			R_WDT_Restart();
 			switch (sysCom.state) {
 			case SYS_STARTUP: //delay 400mS to wait stable VCC for MCU
@@ -235,6 +267,14 @@ void main(void)
 				}
 				switch (sysDis.state) {
 				case DIS_WAIT:
+					//tu chay lai sau reset: Vbat (loc da on dinh sau ~100ms) qua thap thi tat may, khong giu nguon
+					if (disResumeBoot && (sysCom.cnt == 100)) {
+						disResumeBoot = 0;
+						if (Vbat_data.RMS < DIS_RESUME_VMIN) {
+							sysCom.state = SYS_STOP;
+							break;
+						}
+					}
 					sysDis.PWMflag = FALSE;
 					sysDis.checkPPflag = FALSE;
 					sysDis.PPflag = FALSE;
@@ -825,6 +865,7 @@ void main(void)
 					sysCharg.lineFlag = 0;
 #endif
 				chargeErrWaitTask();
+				disMarkTask();
 				//ISR ngan mach da tat PP, khong bat lai khi state chua chuyen sang ERR
 				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)) ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull (SYS_DIS: giu push pull khi retry)
 				RELAYcontrol(sysDis.relayFlag); 		// control ON/OFF relay
@@ -874,6 +915,20 @@ void main(void)
 void R_MAIN_UserInit(void)
 {
     /* Start user code. Do not edit comment generated here */
+	//reset luc dang xa: giu nguon MCU ngay (truoc moi viec khac), main vao thang SYS_DIS.
+	//Chi khi reset do WDT / lenh la / parity RAM / truy cap trai phep (RESF_RESUME_BITS) va KHONG co LVD:
+	//POR (RESF = 0, RAM rac) va LVD (nguon dang sut / dang tat / bi cap nguoc nua voi) -> khoi dong binh thuong
+	//Nut dang bam (PB = 1) = nguoi dang bat may: khong tu chay lai. Neu tu chay lai, SYS_DIS hieu lan bam bat
+	//la bam TAT (released = TRUE ngay vong dau, nut giu 0.5s -> SYS_STOP): may "bam khong len" (loi test 2026-12-08)
+	if ((logResf & RESF_RESUME_BITS) && !(logResf & RESF_LVD) && (PB == 0)
+			&& (disMark == DIS_MARK_MAGIC)
+			&& (disRsCnt == (uint8_t) ~disRsCntN) && (disRsCnt < DIS_RESUME_MAX)) {
+		ON_24V_MCU = 1;
+		disMark = 0;			//dau chi dung 1 lan: SYS_DIS dat lai khi chay that
+		disRsCnt++;
+		disRsCntN = (uint8_t) ~disRsCnt;
+		disResumeBoot = 1;
+	}
 	R_TAU0_Channel0_Start();
 	R_TAU0_Channel2_Start();
 	ADCdataInit();
@@ -911,6 +966,40 @@ static void chargeErrWaitTask(void) {
 	if (sysDis.pushButton && (btnPrev == 0))
 		chgWaitS = 0;
 	btnPrev = sysDis.pushButton;
+}
+///////////////////////////
+//giu nguon khi reset, goi moi vong main: dang chay bang binh (SYS_DIS / SYS_DIS_ERR) thi dat dau;
+//co luoi hoac tat co chu dich (SYS_STOP / SYS_OFF) thi xoa dau va bo dem. STARTUP / INIT giu nguyen.
+//Xa on dinh DIS_RESUME_OK_MS khong reset thi dem so lan tu chay lai ve 0
+static void disMarkTask(void) {
+	static uint32_t okMs = 0;
+	switch (sysCom.state) {
+	case SYS_DIS:
+	case SYS_DIS_ERR:
+		//bat may bang nut khi mat luoi (POR -> vao thang SYS_DIS) thi cap dem con la RAM rac: khoi tao ve 0,
+		//neu khong lan reset sau kiem cap dem sai -> khong tu chay lai (loi test 2026-12-08)
+		if (disRsCnt != (uint8_t) ~disRsCntN) {
+			disRsCnt = 0;
+			disRsCntN = 0xFF;
+		}
+		disMark = DIS_MARK_MAGIC;
+		if (okMs < DIS_RESUME_OK_MS)
+			okMs++;
+		else if (disRsCnt != 0) {
+			disRsCnt = 0;
+			disRsCntN = 0xFF;
+		}
+		break;
+	case SYS_STARTUP:
+	case SYS_INIT:
+		break;
+	default:
+		disMark = 0;
+		disRsCnt = 0;
+		disRsCntN = 0xFF;
+		okMs = 0;
+		break;
+	}
 }
 ///////////////////////////
 void timeOnlineContinuos(void) {

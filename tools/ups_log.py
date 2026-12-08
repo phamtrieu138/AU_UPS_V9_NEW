@@ -274,6 +274,8 @@ def ev_boot(r, H, ctx):
                                                                    v10(u16(r, 12)), "có" if r[14] == 1 else "không")]
     if u16(r, 9) != 0xFFFF:
         o.append("Phiên xả #%d trước đó chưa đóng, mốc cuối: %s" % (u16(r, 9), MIL[r[11]] if r[11] < 6 else "--"))
+    if resf & 0x40:
+        o.append("Reset lúc đang xả: máy tự giữ nguồn và chạy lại chế độ xả (FW 922+, bit 0x40)")
     if resf & 0x10:
         H.append(("FW", "Reset do WDT → firmware bị treo"))
     if (resf & 0x01) and ctx.get("lost"):
