@@ -11,6 +11,7 @@ Khung: 0xAA + 14 x int16 (little endian) + checksum (tổng 28 byte dữ liệu 
 Mặc định chỉ in khung có RMS >= 50 % ngưỡng 100 %, có bộ đếm > 0, hoặc đổi state.
 Ghi toàn bộ vào ovl_YYYYmmdd_HHMMSS.csv. Cần pyserial.
 """
+import sys
 import time
 import struct
 import datetime
@@ -57,6 +58,7 @@ def th_of(state):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # console Windows cp1252
     ap = argparse.ArgumentParser()
     ap.add_argument("port")
     ap.add_argument("-t", type=float, default=0, help="số giây (0 = tới khi Ctrl+C)")
