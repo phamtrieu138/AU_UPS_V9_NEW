@@ -218,7 +218,7 @@ void main(void)
 						sysDis.state = DIS_WAIT;
 						doneCalcuRMS = 0;
 						outputShortFlag = 0;
-						memset(overRMScnt, 0, 7);
+						memset(overRMScnt, 0, sizeof(overRMScnt));	//du 8 bac (cu: 7, bo sot bac 105%)
 						//memcpy(currentMAX, current_ADC_DIS_MAX, 12);
 					}
 					sysCom.cnt++;
@@ -287,6 +287,7 @@ void main(void)
 							sysCom.state = SYS_DIS_ERR;
 							sysDis.errCode = 0x01;
 							sysDis.errCnt++;
+							break;		//1 lan cat / cua so: khong tang errCnt 2 lan khi 2 bac cung dat
 						}
 					}
 					if (out_curr_data.RMS < 320)
@@ -458,8 +459,7 @@ void main(void)
 					if (sysCom.cnt == 1) {
 						doneCalcuRMS = 0;
 						chargePIreset();
-						memset(overRMScnt, 0, 7);
-						memset(overRMScnt, 0, 7);
+						memset(overRMScnt, 0, sizeof(overRMScnt));	//du 8 bac (cu: 7, bo sot bac 105%)
 						memcpy(currentADCMAX, currentADCMAXCHARGE,
 								sizeof(currentADCMAX));
 						memcpy(shortCntMAX, shortCntMAXCHARGE,
@@ -496,6 +496,7 @@ void main(void)
 									>= overRMScntMAX[overCurrentCnt]) {
 								sysCom.state = SYS_CHARGE_ERR;
 								sysCharg.errCode = 1;
+								break;
 							}
 						}
 						doneCalcuRMS = 0;
@@ -582,7 +583,7 @@ void main(void)
 					sysDis.underBattVolCnt = 0;
 					autoDisLightMs = 0;
 					autoDisLowVMs = 0;
-					memset(overRMScnt, 0, 7);
+					memset(overRMScnt, 0, sizeof(overRMScnt));	//du 8 bac (cu: 7, bo sot bac 105%)
 					memcpy(currentADCMAX, currentADCMAXDIS,
 							sizeof(currentADCMAX));
 					memcpy(shortCntMAX, shortCntMAXDIS, sizeof(shortCntMAX));
@@ -693,6 +694,7 @@ void main(void)
 										>= overRMScntMAX[overCurrentCnt]) {
 									logAutoDisEnd(LOG_AD_OVERLOAD);
 									backToChargeSystem();
+									break;	//khong ghi log 2 lan
 								}
 							}
 							doneCalcuRMS = 0;

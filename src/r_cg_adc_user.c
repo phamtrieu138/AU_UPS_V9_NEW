@@ -442,7 +442,7 @@ void __near currRmsUpdate(void) {
 	s = currMS;
 	currMSnew = 0;
 	EI();
-	ms64 = s * 64 / 133;		//MS x 64, s <= 133 x 512^2 = 34.9M -> s x 64 < 2^31
+	ms64 = s * 64 / 133;		//MS x 64. LM358 gioi han |d| <= ~410 (R26 4.7k) -> s x 64 <= ~1.43G < 2^32
 	if (ms64 < 3UL * 64)
 		out_curr_data.RMS = 1;
 	else
