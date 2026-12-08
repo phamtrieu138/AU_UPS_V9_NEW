@@ -65,6 +65,7 @@ Global variables and functions
 //extern uint8_t dataOut[16];
 //variants of ADC
 extern uint8_t doneCalcuRMS;
+extern uint16_t currIdleWin;
 extern analogData_t HV_data, Vbat_data, out_curr_data;
 //variants of uart
 extern uint8_t RXdataReceiver;
@@ -241,8 +242,15 @@ void main(void)
 					shortConfirm = 0;
 					outputShortFlag = 0;
 					memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
-					if (sysCom.cnt >= SYS_DELAY_RELAY_DIS)
+					//bao ve relay: con hut luoi (luoi sut, LINE_IN = 0 ma motor van chay) thi cho dong nho
+					//moi nha, toi da RELAY_WAIT_MAX. Dat lai moc cnt de PP / PWM van cach luc nha relay 1.4s / 2s
+					if ((sysCom.cnt >= SYS_DELAY_RELAY_DIS)
+							&& ((sysDis.relayFlag == FALSE)
+									|| (currIdleWin >= RELAY_IDLE_WIN_DIS)
+									|| (sysCom.cnt >= SYS_DELAY_RELAY_DIS + RELAY_WAIT_MAX))) {
+						sysCom.cnt = SYS_DELAY_RELAY_DIS;
 						sysDis.state = DIS_RELAY_ON;
+					}
 					break;
 				case DIS_RELAY_ON:
 					sysDis.relayFlag = FALSE;

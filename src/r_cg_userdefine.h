@@ -83,6 +83,16 @@ User definitions
 #define AUTO_DIS_SETTLE_MS	120000UL	//tai nho on dinh 2 phut moi xet ap
 #define AUTO_DIS_END_MS		240000UL	//ap thap lien tuc 4 phut
 #define AUTO_DIS_VMIN_LOAD	2300	//bat ke tai: longRMS < 23.0V trong 2s thi ngat
+//bao ve relay: chi nha relay khoi luoi khi dong ra nho (cua dung yen, cat 0.5A khong ho quang)
+#define RELAY_IDLE_CURR		50		//out_curr_data.RMS < 50 (0.5A AC) la dong nho
+#define RELAY_IDLE_WIN_DIS	50		//DIS_WAIT (luoi sut): dong nho lien tuc 50 cua so RMS (~1s)
+#define RELAY_IDLE_WIN_AUTO	250		//vao SYS_AUTO_DIS: dong nho lien tuc 250 cua so (~5s)
+#define RELAY_WAIT_MAX		2000	//DIS_WAIT: cho dong nho toi da 2000 vong main roi nha bat buoc
+//loi khi nap (qua tai / ngan mach phia luoi): cho truoc khi hut relay lai, moi lan loi x2
+#define CHG_WAIT_MIN_S		5		//lan loi 1: 5s, roi 10, 20, ... (tinh tu luc nha relay)
+#define CHG_ERR_LVL_MAX		9		//tu lan loi thu 10: CHG_WAIT_MAX_S
+#define CHG_WAIT_MAX_S		1800	//tran 30 phut
+#define CHG_OK_RESET_S		600		//relay hut on dinh 10 phut khong loi -> ve muc 0
 //cam bien nhiet trong MCU (ADS = 0x80): 1.05V @25 do C, -3.6mV/do (TYP), ADC ref = VDD 5V
 #define TEMP_ADC25			215		//ADC 10bit o 25 do C, hieu chuan sau
 #define TEMP_ADC_MIN		120		//ngoai khoang nay coi la loi cam bien (~ +155..-90 do C)
