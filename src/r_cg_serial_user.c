@@ -67,6 +67,9 @@ extern volatile uint8_t tempTestValid;
 #ifdef TEST_RELAY
 extern volatile uint8_t testFakeLine, testAutoDisNow;
 #endif
+#ifdef TEST_WDT_RESET
+extern volatile uint8_t testWdtHang;
+#endif
 #ifdef TEST_FORCE_FLOAT
 extern volatile uint8_t testForceState;
 extern volatile uint8_t testKpDiv, testKiDiv, testPIreset;
@@ -192,6 +195,11 @@ void uartReceiveHandle(uint8_t dataIn) {
 		} else if (inputData == 0xE6) {	//AA BB CC DD E6 <x>: ep tu xa (test bao ve relay)
 			uartState = 12;
 			break;
+		}
+#endif
+#ifdef TEST_WDT_RESET
+		else if (inputData == 0xE7) {	//AA BB CC DD E7: treo main -> reset WDT (test giu nguon khi reset luc xa)
+			testWdtHang = 1;
 		}
 #endif
 		uartState = 0;

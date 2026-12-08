@@ -95,6 +95,11 @@ User definitions
 #define RELAY_IDLE_WIN_DIS	50		//DIS_WAIT (luoi sut): dong nho lien tuc 50 cua so RMS (~1s)
 #define RELAY_IDLE_WIN_AUTO	250		//vao SYS_AUTO_DIS: dong nho lien tuc 250 cua so (~5s)
 #define RELAY_WAIT_MAX		30000	//DIS_WAIT: cho dong nho toi da 30000 vong main (~30s, 1 hanh trinh cua) roi nha bat buoc
+//giu nguon khi reset (WDT / LVD / nhieu) luc dang xa: MCU song nho ON_24V_MCU, reset tha chot -> UPS tat.
+//Dau trong RAM khong khoi tao (disMark) -> sau reset tu giu nguon, vao thang SYS_DIS
+#define DIS_RESUME_MAX		3		//toi da 3 lan tu chay lai ...
+#define DIS_RESUME_OK_MS	600000UL	//... cho toi khi xa on dinh 10 phut khong reset thi dem lai tu 0
+//#define TEST_WDT_RESET		//test: UART AA BB CC DD E7 -> main treo (ngat van chay) -> reset WDT (~34ms). Dung kem TEST_RELAY (relay_watch.py phim w). BAN PHAT HANH PHAI TAT
 //loi khi nap (qua tai / ngan mach phia luoi): cho truoc khi hut relay lai, moi lan loi x2
 #define CHG_WAIT_MIN_S		5		//lan loi 1: 5s, roi 10, 20, ... (tinh tu luc nha relay)
 #define CHG_ERR_LVL_MAX		9		//tu lan loi thu 10: CHG_WAIT_MAX_S

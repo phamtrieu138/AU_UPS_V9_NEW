@@ -65,6 +65,14 @@ extern uint8_t logResf;
 /* dau "da tat may" (RAM khong khoi tao): reset LVD sau SYS_OFF khong tinh la bat thuong */
 #define LOG_OFF_MAGIC	0x0FF5u
 extern uint16_t logOffMark;
+/* giu nguon khi reset luc dang xa (RAM khong khoi tao, r_main.c dat / xoa / doc):
+ * disMark = DIS_MARK_MAGIC khi dang chay bang binh; disRsCnt / disRsCntN = so lan da tu chay lai va ban dao */
+#define DIS_MARK_MAGIC	0xD15Au
+extern uint16_t disMark;
+extern uint8_t disRsCnt, disRsCntN;
+/* bit them vao byte RESF cua ban ghi khoi dong (RESF khong dung bit 6): may da tu chay lai che do xa */
+#define LOG_RESF_RESUME	0x40
+extern uint8_t disResumeBoot;
 
 void __near logInit(void);					//goi 1 lan truoc vong main
 void __near logTask(void);					//goi moi vong main 1ms
