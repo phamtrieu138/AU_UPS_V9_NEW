@@ -81,6 +81,8 @@ User definitions
 #define VSET_RAMP_STEP		1		//ramp ap dat 1 x 10mV moi 100ms = 0.1V/s
 #define VABS_ENTRY_MARGIN	40		//bulk -> hap thu khi longRMS >= Vabs(T) - 40
 #define ABS_TIME_20MIN		12		//thoi gian hap thu: 12 x 20 phut = 4h
+#define BULK_MAX_20MIN		60		//tran bulk: 60 x 20 phut = 20h khong len toi Vabs(T) - 40 (binh hong / chap cell)
+									//-> sang float, khong ve bulk bang nguong Vfloat - 80 nua (tranh vong bulk 20h lien tuc)
 #define DUTY_DEC_MAX		0x320	//TDR03 max = tat nap
 //tu xa dinh ky (SYS_AUTO_DIS), dem theo vong main 1ms
 #define AUTO_DIS_PERIOD_DAY	90		//so ngay float lien tuc truoc khi tu xa
