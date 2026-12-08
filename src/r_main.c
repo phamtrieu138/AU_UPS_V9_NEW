@@ -951,6 +951,12 @@ static void disMarkTask(void) {
 	switch (sysCom.state) {
 	case SYS_DIS:
 	case SYS_DIS_ERR:
+		//bat may bang nut khi mat luoi (POR -> vao thang SYS_DIS) thi cap dem con la RAM rac: khoi tao ve 0,
+		//neu khong lan reset sau kiem cap dem sai -> khong tu chay lai (loi test 2026-12-08)
+		if (disRsCnt != (uint8_t) ~disRsCntN) {
+			disRsCnt = 0;
+			disRsCntN = 0xFF;
+		}
 		disMark = DIS_MARK_MAGIC;
 		if (okMs < DIS_RESUME_OK_MS)
 			okMs++;
