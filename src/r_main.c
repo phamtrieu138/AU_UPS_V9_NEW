@@ -255,6 +255,14 @@ void main(void)
 				}
 				switch (sysDis.state) {
 				case DIS_WAIT:
+					//tu chay lai sau reset: Vbat (loc da on dinh sau ~100ms) qua thap thi tat may, khong giu nguon
+					if (disResumeBoot && (sysCom.cnt == 100)) {
+						disResumeBoot = 0;
+						if (Vbat_data.RMS < DIS_RESUME_VMIN) {
+							sysCom.state = SYS_STOP;
+							break;
+						}
+					}
 					sysDis.PWMflag = FALSE;
 					sysDis.checkPPflag = FALSE;
 					sysDis.PPflag = FALSE;
@@ -896,10 +904,13 @@ void R_MAIN_UserInit(void)
 {
     /* Start user code. Do not edit comment generated here */
 	//reset luc dang xa: giu nguon MCU ngay (truoc moi viec khac), main vao thang SYS_DIS.
-	//RESF = 0 la POR (RAM rac) -> khoi dong binh thuong
-	if ((logResf != 0) && (disMark == DIS_MARK_MAGIC)
+	//Chi khi reset do WDT / lenh la / parity RAM / truy cap trai phep (RESF_RESUME_BITS) va KHONG co LVD:
+	//POR (RESF = 0, RAM rac) va LVD (nguon dang sut / dang tat / bi cap nguoc nua voi) -> khoi dong binh thuong
+	if ((logResf & RESF_RESUME_BITS) && !(logResf & RESF_LVD)
+			&& (disMark == DIS_MARK_MAGIC)
 			&& (disRsCnt == (uint8_t) ~disRsCntN) && (disRsCnt < DIS_RESUME_MAX)) {
 		ON_24V_MCU = 1;
+		disMark = 0;			//dau chi dung 1 lan: SYS_DIS dat lai khi chay that
 		disRsCnt++;
 		disRsCntN = (uint8_t) ~disRsCnt;
 		disResumeBoot = 1;

@@ -97,6 +97,9 @@ User definitions
 #define RELAY_WAIT_MAX		30000	//DIS_WAIT: cho dong nho toi da 30000 vong main (~30s, 1 hanh trinh cua) roi nha bat buoc
 //giu nguon khi reset (WDT / LVD / nhieu) luc dang xa: MCU song nho ON_24V_MCU, reset tha chot -> UPS tat.
 //Dau trong RAM khong khoi tao (disMark) -> sau reset tu giu nguon, vao thang SYS_DIS
+#define RESF_RESUME_BITS	0x96	//RESF: TRAP 0x80, WDTRF 0x10, RPERF 0x04, IAWRF 0x02 -> duoc tu chay lai
+#define RESF_LVD			0x01	//LVIRF: co LVD thi khong tu chay lai
+#define DIS_RESUME_VMIN		1800	//tu chay lai ma Vbat < 18V (do sau ~100ms) -> tat may (SYS_STOP), nhu dieu kien SYS_INIT
 #define DIS_RESUME_MAX		3		//toi da 3 lan tu chay lai ...
 #define DIS_RESUME_OK_MS	600000UL	//... cho toi khi xa on dinh 10 phut khong reset thi dem lai tu 0
 //#define TEST_WDT_RESET		//test: UART AA BB CC DD E7 -> main treo (ngat van chay) -> reset WDT (~34ms). Dung kem TEST_RELAY (relay_watch.py phim w). BAN PHAT HANH PHAI TAT
