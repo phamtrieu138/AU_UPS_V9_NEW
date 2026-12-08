@@ -576,7 +576,7 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - Như trên nhưng motor cửa đang chạy bằng inverter (3,5 A): dòng giữ 3,49–3,54 A suốt lúc chuyển, motor chạy tiếp, không báo quá tải (Vbat sụt còn 22,9 V do tải). Đạt.
   - Giả mất lưới khi đang tự xả nhưng PWM chưa bật: đi đủ trình tự cũ 0 → 5. Đạt.
   - Motor chạy bằng lưới, giả mất lưới (`DIS_WAIT` giữ relay), bỏ giả mất lưới trước khi motor dừng: về nạp, relay vẫn hút, motor chạy tiếp 3,54 A, không cắt oan dù bảo vệ lưới giờ chạy ngay. Đạt. Chưa thử phía cắt thật trong 2,5 s này (cần bản `TEST_GRID_OVL_LOW`).
-  - Trần bulk: test với `BULK_MAX_20MIN` = 1 (20 phút), bình vơi. Kết quả: (đang test).
+  - Trần bulk: test với `BULK_MAX_20MIN` = 1 (20 phút), bình vơi (cùng log). Bật máy 15:51:32 vào bulk ở 25,91 V, nạp max nhưng áp chỉ lên chậm tới 26,66 V. Đúng 16:11:32 (20 phút, mốc `per20minutes` tính từ lúc khởi động) chuyển 0 → 2, không qua hấp thụ. Đạt. Chưa kiểm được phần "không quay lại bulk": sau khi cắt, Vbat 26,66 V vẫn trên ngưỡng nạp lại (`Vfloat − 80` khoảng 26,3 V), nên điều kiện nạp lại không xảy ra dù có cờ hay không. Phần xóa cờ khi mất lưới cũng chưa test. Hai phần này mới chỉ rà code.
 - **Hệ quả cần biết:**
   - Bình bị cắt bulk vì hết trần vẫn hiện đèn đầy (float). Báo bình yếu/hỏng làm ở bước sau (`Document/phan_tich_binh_yeu.md`).
   - Mất lưới lúc tự xả mà chưa bật PWM (khoảng 2 s đầu case 3) vẫn ngắt đầu ra khoảng 2,8 s như cũ.
