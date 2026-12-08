@@ -76,7 +76,9 @@ volatile uint8_t logRms[LOG_CYC_N], logVb[LOG_CYC_N], logCycIdx = 0;	//RMS/4 va 
 static uint8_t logOverRun = 0;			//so mau dong lien tiep >= muc thap nhat (do tre bao ve)
 //bao ve qua tai
 const uint16_t overRMSratio[8] = { 320, 210, 155, 140, 130, 120, 110, 105 };
-const uint8_t overRMScntMAX[8] = { 2, 4, 6, 7, 8, 9, 11, 12 };
+//so cua so 20ms vuot nguong lien tiep (dem len / tru dan) truoc khi cat. Dung chung xa, tu xa, co luoi.
+//0.04 / 0.08 / 0.3 / 0.5 / 0.8 / 1.2 / 1.6 / 2 s (cu: 2,4,6,7,8,9,11,12 = 40..240ms, cat oan tai khoi dong dong co)
+const uint8_t overRMScntMAX[8] = { 2, 4, 15, 25, 40, 60, 80, 100 };
 //bao ve ngăn mach
 //muc 0 = ngan mach cung, cat ngay sau 1 mau (1 mau dong = 150us)
 //Nguong (count quanh currZero) <= 280: offset 1.6V (R26 4.7k) + LM358 (0.02..3.0V khi nong) chi con +-287 count,
