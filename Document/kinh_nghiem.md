@@ -586,7 +586,10 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - Sau khi tự chạy lại, bấm nút tắt rồi bật: tắt bình thường, bật đi qua `STARTUP` → `INIT`. Đạt.
   - Reset 4 lần liên tiếp: 3 lần tự chạy lại, lần 4 khởi động thường, 5V mất, máy tắt. Bấm nút bật lại bình thường. Đạt.
   - Reset WDT lúc có lưới (5 lần): luôn `STARTUP` → `INIT` → `NAP`. Đạt.
-  - Chưa test: đọc log flash (bit 0x40), reset lúc motor đang chạy bằng inverter, reset do lệnh lạ / lỗi RAM (chỉ rà code).
+  - Log flash (`tools/ups_log_20261208_165154.bin`): mọi lần tự chạy lại có bản "KHỞI ĐỘNG BẤT THƯỜNG" RESF 0x50 (WDT + bit 0x40) và dòng "Reset lúc đang xả: máy tự giữ nguồn…". Reset lúc có lưới (0x10) và LVD (0x01) không có bit 0x40. Đạt.
+  - Reset lúc motor đang chạy bằng inverter: tự chạy lại, motor dừng vài giây (đầu ra mất khoảng 2,9 s), RMS lớn nhất 4,40 A, không lỗi. Đạt (đúng giới hạn đã biết).
+  - Lỗi phụ ở log: khi tự chạy lại, máy vào xả ngay vòng đầu nên bản ghi khởi động có Vbat 0,00 V, phiên xả ghi Vbat đầu phiên / thấp nhất 14,4–14,8 V (bộ lọc Vbat chưa lên, dễ đọc nhầm là bình sụt). Sửa: chờ khoảng 50 ms (50 nhịp 1 ms, có `R_WDT_Restart`) trước vòng main khi tự chạy lại. Test lại (`tools/ups_log_20261208_165601.bin`, #88–#89): Vbat 25,18 V, đầu phiên 25,23 V. Đạt.
+  - Chưa test: reset do lệnh lạ / lỗi RAM (chỉ rà code).
 - **Hệ quả cần biết:**
   - Đầu ra vẫn ngắt khoảng 2,9 s khi tự chạy lại; cửa đang chạy sẽ dừng (cửa cuốn không tự chạy lại sau khoảng 1 s mất điện). Tính năng chỉ tránh UPS tắt hẳn.
   - Reset do LVD lúc đang xả (bình sụt làm 5V tụt) không tự chạy lại: cố ý, vì lúc đó nguồn không đủ.
