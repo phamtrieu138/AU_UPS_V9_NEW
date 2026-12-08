@@ -17,6 +17,7 @@ Dữ liệu đo: `tools/logs/curr_diag_*.csv` (đọc bằng `tools/curr_diag.py
 - [x] **3. XA_LOI khi chạy tải ~1 phút** (05/12/2026). Nguyên nhân: dòng thật 3,73 A (861 VA, 754 W) = 100 % `OUTPUT_DIS_OVERLOAD2` (373), FW cũ đọc 379/391 (cao 2–5 %) nên chạm ngưỡng quá tải mức 7 (105 % = 391). Sau khi sửa: chạy cùng tải ~1 phút, RMS 360–378, **không còn XA_LOI**. (Chưa đọc mã lỗi trong log flash của lần cũ.)
 - [x] **3b. Tải động cơ BLDC (PF 0,007, IPK ~43 A, 0,8 A RMS)** (05/12/2026): FW chỉ thấy 13–75 % dòng thật (xung ~1–2 µs, ADC 150 µs/mẫu, LM358 slew 0,3–0,6 V/µs). Không sửa được bằng FW. **Anh chấp nhận sai số với loại tải này.**
 - [x] **4. Xem lại ngưỡng** (05/12/2026). **Chốt giữ nguyên** `OUTPUT_DIS_OVERLOAD2` 373 và `overRMSratio`. Với hệ số mới máy cắt đúng thiết kế: 100 % = 3,73 A (~860 VA ở 231 V, ~115 % định mức 750 VA), mức 7 (105 %) = 3,92 A (~905 VA). FW cũ đọc cao 2–5 % nên cắt sớm hơn. `AUTO_DIS_LIGHT_LOAD`, `RMS < 3` không đổi (không tải vẫn = 1).
+- [ ] **4b. Thời gian cắt quá tải và bộ đếm** (08/12/2026, nhánh `fix/qua-tai`). Sửa `memset` 7 → 8 bậc, `break` sau khi cắt; `overRMScntMAX` → `{2, 4, 15, 25, 40, 60, 80, 100}` (tối đa 2 s). Test động cơ cửa 7 lần khởi động: không cắt (đỉnh 4,55 A, 60–80 ms). Còn: tải 4,2–4,5 A liên tục phải cắt sau ~1,2–1,6 s; có lưới rồi rút lưới. Chi tiết `Document/kinh_nghiem.md` mục 15.
 
 ## Ngắn mạch
 

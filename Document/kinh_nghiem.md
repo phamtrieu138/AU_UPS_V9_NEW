@@ -510,3 +510,17 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - Mỗi lần chập cầu H chịu 3 xung, tối đa 9 xung trước khi khóa STOP. Muốn giảm stress thì hướng là comparator phần cứng → INTP0 (mục 11.2) và/hoặc giảm số lần thử lại.
   - Lưu ý ngoài lề: chẩn đoán "PP yếu / lên áp chậm" (HV sau 150 ms mới khoảng 60–114V) xuất hiện ở gần như mọi phiên xả, kể cả phiên không có lỗi, trong khi mốc "HV đạt" vẫn ở 2,35 s. Có thể ngưỡng của luật trong `ups_log.py` quá chặt; nên xem lại trước khi tin dòng chẩn đoán này.
 - **Cần kiểm sau test:** nhiệt và tình trạng MOSFET cầu H + push-pull; cho máy xả lại không tải rồi có tải để chắc cầu H còn tốt.
+
+## 15. Bảo vệ quá tải: sửa bộ đếm, kéo dài thời gian cắt, test tải động cơ (2026-12-08, nhánh `fix/qua-tai`)
+
+- **Lỗi cũ đã sửa:**
+  - `memset(overRMScnt, 0, 7)` chỉ xóa 7/8 bậc: bộ đếm bậc 105 % không bao giờ về 0 khi đổi trạng thái. Có lưới chạy tải lớn rồi mất lưới thì có thể cắt 0x01 sau 1 cửa sổ thay vì 12. Đổi thành `sizeof(overRMScnt)`.
+  - Vòng `for` kiểm 8 bậc không `break` sau khi cắt: 2 bậc cùng đạt trong 1 cửa sổ thì `errCnt` tăng 2 (vào STOP sớm), nhánh tự xả ghi log `LOG_AD_OVERLOAD` 2 lần.
+- **Đổi thời gian cắt** (`overRMScntMAX`, cửa sổ 20 ms, ngưỡng giữ nguyên): `{2, 4, 6, 7, 8, 9, 11, 12}` (40–240 ms) → `{2, 4, 15, 25, 40, 60, 80, 100}`, tức 320 % 40 ms, 210 % 80 ms, 155 % 0,3 s, 140 % 0,5 s, 130 % 0,8 s, 120 % 1,2 s, 110 % 1,6 s, 105 % 2 s. Anh chốt tối đa khoảng 2 s.
+  - Lý do giới hạn 2 s: lúc xả FW không đo nhiệt MOSFET / biến áp (cảm biến nhiệt trong MCU chỉ đọc lúc nạp), nên thời gian cho phép của từng bậc là bảo vệ nhiệt duy nhất. Phía 24 V ước lượng ~50 A ở 100 %, ~78 A ở 155 %.
+  - Bảng dùng chung cho xả, tự xả và có lưới.
+- **Công cụ test:** `#define UART_OVL` (bản phát hành tắt) gửi mỗi cửa sổ 20 ms một khung [seq, RMS, state, mã lỗi, `errCnt`, Vbat, `overRMScnt[8]`], đọc bằng `tools/ovl_watch.py COMx`. Khung gửi ở vòng main sau vòng tính RMS để bộ đếm đã được cập nhật.
+- **Test tải động cơ cửa, xả (log `tools/logs/ovl_20261208/`):** 113 s, 7 lần khởi động, 0 lần cắt, 0 mất khung.
+  - Dòng khởi động nhẹ: đỉnh 4,1–4,55 A (110–122 %), chỉ 60–80 ms. Bộ đếm cao nhất: 105 % 4/100, 110 % 3/80, 120 % 1/60. Với bảng cũ động cơ này cũng không bị cắt.
+  - Chạy ổn định 3,70–3,82 A, **sát mức 100 % (3,73 A)**, cách bậc 105 % (3,92 A) chỉ 3–5 %. RMS từng cửa sổ dao động vài % nên bộ đếm 105 % nhảy lên 1–4 rồi tự trừ. Bảng cũ (12 cửa sổ) dễ cắt oan hơn nhiều khi tải này nóng lên.
+- **Chưa test:** tải 4,2–4,5 A liên tục (phải cắt 0x01 sau ~1,2–1,6 s); có lưới chạy tải lớn rồi rút lưới (bản sửa memset). Chưa merge vào `develop`.
