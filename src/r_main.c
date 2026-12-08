@@ -557,9 +557,10 @@ void main(void)
 					sysCom.ledState = LED_FULLCHARGE;
 					sysCharg.floatVoltageSet = vFloatSet();	//cu: 2730 co dinh
 					//sau AUTO_DIS_PERIOD_DAY ngay float lien tuc thi tu xa (cu: 30 ngay)
+					//bao ve relay: chi tu xa khi relay dang hut va cua dung yen (dong nho 5s), tranh nha relay luc motor chay
 					if (sysCharg.timeOnline.day < AUTO_DIS_PERIOD_DAY)
 						timeOnlineContinuos();
-					else {
+					else if ((sysDis.relayFlag == TRUE) && (currIdleWin >= RELAY_IDLE_WIN_AUTO)) {
 						sysCom.state = SYS_AUTO_DIS;
 						sysCom.autoDisState = 0;
 					}
@@ -599,8 +600,7 @@ void main(void)
 					shortConfirm = 0;
 					outputShortFlag = 0;
 					memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
-					sysCharg.timeOnline.day = 0;
-					sysCharg.timeOnline.minute = 0;
+					//timeOnline reset luc nha relay (case 2): bo tu xa o case 2 thi khong phai doi lai AUTO_DIS_PERIOD_DAY
 					sysCom.buzzState = BUZZ_DIS;
 					sysCom.ledState = LED_AUTO_DIS;
 					doneCalcuRMS = 0;
@@ -629,10 +629,15 @@ void main(void)
 					sysDis.checkPPflag = FALSE;
 					if (sysCom.cnt < 50)
 						sysCom.cnt++;
-					else {
+					else if (currIdleWin >= RELAY_IDLE_WIN_AUTO) {
 						sysDis.relayFlag = FALSE;
+						sysCharg.timeOnline.day = 0;
+						sysCharg.timeOnline.minute = 0;
 						sysCom.cnt = 0;
 						++sysCom.autoDisState;
+					} else {
+						//bao ve relay: cua vua chay trong luc kiem PP -> bo tu xa, relay van hut, ve nap (giu chargeState)
+						sysCom.state = SYS_CHARGE;
 					}
 					break;
 				case 3:
