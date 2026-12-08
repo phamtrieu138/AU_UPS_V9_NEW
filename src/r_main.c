@@ -84,6 +84,10 @@ static uint16_t shortRetryHold = 0, shortQuietCnt = 0;
 uint8_t overRMScnt[8];
 sysCharge_t sysCharg;
 static int32_t chargeIacc = 0;		//khau I cua PI nap, nhan 6 (I = chargeIacc/6), kep [0, DUTY_DEC_MAX*6]
+//tran thoi gian bulk (BULK_MAX_20MIN): moc bat dau tinh tu lan vao bulk trong lan SYS_CHARGE nay
+static uint16_t bulkStart20m = 0;
+static uint8_t bulkTiming = 0;		//0: chua lay moc (vao SYS_CHARGE hoac roi bulk thi ve 0)
+static uint8_t bulkTimeout = 0;		//1: bulk het tran -> float, bo nap lai tu bulk do nguong Vfloat - 80 (xoa khi mat luoi)
 //nhiet do (cam bien trong MCU, chi do khi SYS_CHARGE)
 extern volatile uint8_t adcTempMode;
 extern volatile uint32_t tempAvgSum;
@@ -117,6 +121,9 @@ uint8_t disResumeBoot = 0;		//1: lan khoi dong nay la tu chay lai sau reset luc 
 volatile uint8_t testWdtHang = 0;	//UART E7: main treo -> reset WDT
 #endif
 static void disMarkTask(void);
+static void chargeGridProtect(void);
+//mat luoi khi tu xa dang chay inverter (PWM da bat): vao SYS_DIS giu nguyen PP / PWM, dau ra khong gian doan
+static uint8_t disResume = 0;
 #ifdef TEST_RELAY
 volatile uint8_t testFakeLine = 0;		//UART E5 <n>: 1 = gia mat luoi (lineFlag = 0 du LINE_IN = 1)
 volatile uint8_t testAutoDisNow = 0;	//UART E6: ep tu xa (chargeState = 2, du so ngay)
@@ -260,8 +267,20 @@ void main(void)
 						sysDis.state = DIS_WAIT;
 						doneCalcuRMS = 0;
 						outputShortFlag = 0;
+						bulkTimeout = 0;		//mat luoi: lan nap sau duoc chay bulk day du lai
 						memset(overRMScnt, 0, sizeof(overRMScnt));	//du 8 bac (cu: 7, bo sot bac 105%)
 						//memcpy(currentMAX, current_ADC_DIS_MAX, 12);
+						if (disResume) {
+							//tu SYS_AUTO_DIS dang chay inverter: relay da nha, PP / PWM / kiem PP dang bat,
+							//nguong ngan mach / qua tai da la che do xa -> bo qua trinh tu khoi dong, vao thang DIS_CHECK_LINE
+							disResume = 0;
+							sysDis.state = DIS_CHECK_LINE;
+							sysDis.underBattVolCnt = 0;
+							sysDis.noLoadCnt = 0;
+							sysCom.buzzState = BUZZ_DIS;
+							sysCom.ledState = LED_DIS;
+							sysCom.cnt = SYS_DELAY_CHECK_LINE;
+						}
 					}
 					sysCom.cnt++;
 				}
@@ -465,6 +484,7 @@ void main(void)
 				testCycleOn = 0;	//co loi (vd ngan mach chot 0x04) -> dung test
 #endif
 				setPowerMCU_ON();
+				disResume = 0;					//vd loi 0x07 ghi de SYS_DIS cung vong: lan vao SYS_DIS sau phai di du trinh tu
 				outputShortFlag = 0;
 				sysDis.PPflag = FALSE;
 				sysDis.PWMflag = FALSE;
@@ -521,6 +541,7 @@ void main(void)
 					if (sysCom.cnt == 1) {
 						doneCalcuRMS = 0;
 						chargePIreset();
+						bulkTiming = 0;		//thoi gian bulk tinh lai tu lan vao SYS_CHARGE nay (khong cong thoi gian xa)
 						memset(overRMScnt, 0, sizeof(overRMScnt));	//du 8 bac (cu: 7, bo sot bac 105%)
 						memcpy(currentADCMAX, currentADCMAXCHARGE,
 								sizeof(currentADCMAX));
@@ -533,7 +554,12 @@ void main(void)
 						memset(overSHORTcnt, 0, sizeof(overSHORTcnt));
 					}
 					sysCharg.resetChargCnt = 0;
-					outputShortFlag = 0;
+					//relay con hut tu DIS_WAIT (luoi co lai khi cho dong nho): tai dang noi luoi, bao ve ngay
+					//khong doi het SYS_DELAY_RELAY_CHARGE (cu: xoa co ngan mach, bo qua qua tai 2.5s)
+					if ((sysCom.cnt > 1) && (sysDis.relayFlag == TRUE))
+						chargeGridProtect();
+					else
+						outputShortFlag = 0;
 				} else if (chgWaitS != 0) {
 					//bao ve relay: dang cho sau loi nap -> relay nha, van nap AQ; mat luoi thi sang xa
 					outputShortFlag = 0;
@@ -541,33 +567,7 @@ void main(void)
 						sysCom.state = SYS_DIS;
 				} else {
 					sysDis.relayFlag = TRUE;
-					//bao ve Ngắn mạch
-					if (outputShortFlag) {
-						sysCom.state = SYS_CHARGE_ERR;
-						sysCharg.errCode = 4;
-						outputShortFlag = 0;
-					}
-					//bao ve qua tai 1, check after 1 cycle of AC output (calculated rms current)
-					if (doneCalcuRMS == 1) {
-						for (overCurrentCnt = 0; overCurrentCnt <= 7;
-								overCurrentCnt++) {
-							if (out_curr_data.RMS
-									>= (uint16_t) ((uint32_t) overRMSratio[overCurrentCnt]
-											* OUTPUT_GRID_OVERLOAD / 100))
-								overRMScnt[overCurrentCnt]++;
-							else {
-								if (overRMScnt[overCurrentCnt] > 0)
-									overRMScnt[overCurrentCnt]--;
-							}
-							if (overRMScnt[overCurrentCnt]
-									>= overRMScntMAX[overCurrentCnt]) {
-								sysCom.state = SYS_CHARGE_ERR;
-								sysCharg.errCode = 1;
-								break;
-							}
-						}
-						doneCalcuRMS = 0;
-					}
+					chargeGridProtect();
 					//check if GRID off, change to DISCHARGE STATE
 					if ((sysCom.cnt >= SYS_DELAY_RELAY_CHARGE + 400)
 							&& (sysCharg.lineFlag == 0))
@@ -595,6 +595,17 @@ void main(void)
 				case 0:			//charge const power state (bulk, nap max)
 					sysCom.ledState = LED_CHARGE;
 					sysCharg.floatVoltageSet = 3300;
+					if (bulkTiming == 0) {
+						bulkStart20m = sysCom.clock.per20minutes;
+						bulkTiming = 1;
+					}
+					//tran bulk: binh hong khong len toi nguong hap thu thi thoi nap max, sang float
+					if ((uint16_t) (sysCom.clock.per20minutes - bulkStart20m) >= BULK_MAX_20MIN) {
+						bulkTimeout = 1;
+						bulkTiming = 0;
+						sysCharg.chargeState = 2;	//khong reset PI: ramp tu Vbat xuong/len float
+						break;
+					}
 					if (Vbat_data.longRMS < 2484)
 						SOC = 1;
 					else if (Vbat_data.longRMS < 2600)
@@ -604,6 +615,8 @@ void main(void)
 					else {
 						sysCharg.timeStartState1 = sysCom.clock.per20minutes;
 						sysCharg.chargeState = 1;	//I = 0 tu bulk, ramp tu Vbat: chuyen khong giat
+						bulkTiming = 0;
+						bulkTimeout = 0;			//len duoc nguong hap thu: binh nap duoc binh thuong
 					}
 					break;
 				case 1:		//hap thu / can bang: Vabs(T) trong timeOfChargeState x 20 phut
@@ -640,8 +653,10 @@ void main(void)
 #ifdef TEST_FORCE_FLOAT
 				sysCharg.resetChargCnt = 0;
 #endif
+				if (bulkTimeout)
+					sysCharg.resetChargCnt = 0;		//binh khong len duoc hap thu: khong lap lai bulk 20h
 				if (sysCharg.resetChargCnt < 60000) {
-					if (Vbat_data.longRMS < (vFloatSet() - VRESET_MARGIN))
+					if ((bulkTimeout == 0) && (Vbat_data.longRMS < (vFloatSet() - VRESET_MARGIN)))
 						sysCharg.resetChargCnt++;
 					else
 						sysCharg.resetChargCnt = 0;
@@ -794,6 +809,10 @@ void main(void)
 				disSOCCalcu(&SOC);
 				setDutyDEC(0x320);
 				if (sysCharg.lineFlag == 0) {
+					//inverter dang chay du (case 3, PWM bat): sang xa khong tat dau ra.
+					//Case 0-2 (relay con hut luoi) hoac PWM chua bat: di trinh tu xa binh thuong (DIS_WAIT)
+					if ((sysCom.autoDisState == 3) && (sysDis.PWMflag == TRUE) && (sysCom.state == SYS_AUTO_DIS))
+						disResume = 1;
 					sysCom.state = SYS_DIS;
 					sysCharg.timeOnline.day = 0;
 					sysCharg.timeOnline.minute = 0;
@@ -999,6 +1018,33 @@ static void disMarkTask(void) {
 		disRsCntN = 0xFF;
 		okMs = 0;
 		break;
+	}
+}
+///////////////////////////
+//SYS_CHARGE khi relay hut luoi: ngan mach (co ISR) va qua tai nguong luoi -> SYS_CHARGE_ERR
+static void chargeGridProtect(void) {
+	if (outputShortFlag) {
+		sysCom.state = SYS_CHARGE_ERR;
+		sysCharg.errCode = 4;
+		outputShortFlag = 0;
+	}
+	//bao ve qua tai 1, check after 1 cycle of AC output (calculated rms current)
+	if (doneCalcuRMS == 1) {
+		for (overCurrentCnt = 0; overCurrentCnt <= 7; overCurrentCnt++) {
+			if (out_curr_data.RMS
+					>= (uint16_t) ((uint32_t) overRMSratio[overCurrentCnt] * OUTPUT_GRID_OVERLOAD / 100))
+				overRMScnt[overCurrentCnt]++;
+			else {
+				if (overRMScnt[overCurrentCnt] > 0)
+					overRMScnt[overCurrentCnt]--;
+			}
+			if (overRMScnt[overCurrentCnt] >= overRMScntMAX[overCurrentCnt]) {
+				sysCom.state = SYS_CHARGE_ERR;
+				sysCharg.errCode = 1;
+				break;
+			}
+		}
+		doneCalcuRMS = 0;
 	}
 }
 ///////////////////////////
