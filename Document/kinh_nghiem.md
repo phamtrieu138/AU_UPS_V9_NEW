@@ -452,3 +452,61 @@ Mục đích: kiểm tra đường phát hiện và cắt của FW mà không c�
 
 - Scope (`CURR_SCOPE`) vẫn đánh dấu mọi lần ISR cắt, nên số khung có cắt trên scope nhiều hơn số đếm. Đây là chủ ý, để thấy hành vi ISR.
 - Bộ đếm tích lũy "tổng số xung cầu H đã chịu" của board này (66) vẫn còn phần phồng từ các test trước khi sửa. Muốn số liệu sạch thì xóa log (`ups_log.py COMx --clear`) trước bước 2.
+
+## 13. Test bảo vệ ngắn mạch bước 2: tải điện trở công suất (2026-12-08)
+
+Chuẩn bị chung: tháo máy phát và trở nối tiếp khỏi CT2 trước khi làm. Nếu để nguyên, 165 Ω song song R24 47 Ω làm burden còn khoảng 38,6 Ω, FW đọc dòng thấp khoảng 18 %. Xóa log flash trước để số liệu sạch (bản sao lưu: `tools/logs/ups_log_20261208_093551.bin`).
+
+### 13.1. Lần 1: tải khoảng 7 Ω, nguồn DC 24V có giới hạn dòng (CC/CV) thay ắc quy
+- **Kết quả** (log `tools/logs/sc_buoc2_20261208/ups_log_7R.txt`): **bảo vệ ngắn mạch không tác động lần nào**. Có 3 lần lỗi PP 0x05 (#3–#5), sau đó MCU reset do LVD (#2, #6).
+  - Khi đóng tải: HV 296V → 12–26V trong 20–30 ms; Vbat 24V → sàn 18V, lúc báo lỗi còn khoảng 9,9V; RMS chỉ khoảng 7A (khoảng 63 count). Không có mẫu dòng nào ≥ 220 (đỉnh dòng log ghi 0).
+  - Ngay lúc khởi động (nạp tụ HV khi bật PP), 150 ms sau khi bật PP Vbat đã chạm 18V, tức nguồn đã vào chế độ giới hạn dòng.
+- **Nguyên nhân:**
+  - Tải 7 Ω ở 230V cần khoảng 4 kW, nguồn chỉ cấp được khoảng 120 W (24V × 5A). Bus HV chỉ còn năng lượng của tụ, sập trong khoảng 20 ms trước khi dòng kịp lên, nên FW báo lỗi PP (HV thấp) chứ không phải ngắn mạch.
+  - Giới hạn dòng của nguồn DC không hạn được đỉnh dòng qua cầu H trong 150–300 µs đầu, vì dòng đó lấy từ tụ HV. Nó chỉ hạn được công suất kéo dài khi bảo vệ không cắt.
+- **Bài học:**
+  - **Nguồn DC giới hạn dòng không dùng được để test ngắn mạch.** Nó chỉ kiểm được đường bảo vệ "HV sụt → lỗi PP 0x05" (đường này chạy đúng). Muốn test ngắn mạch phải dùng ắc quy thật (nối tiếp cầu chì DC khoảng 40–60A) hoặc nguồn chịu được trên 100A.
+  - **Chọn trở tải:** nếu đường ra có NTC1 + NTC2 (2 × 2,5 Ω khi nguội) nối tiếp, đỉnh dòng tối đa ≈ 296V / (R tải + 5 Ω). Với 7 Ω là khoảng 25A ≈ 223 count, chỉ chạm ngưỡng thấp nhất 220 (cần 8 mẫu), chưa tới 280. Muốn vượt 280 count (khoảng 31A) thì cần R tải khoảng 3,3–4,7 Ω. Giả thiết NTC cần kiểm lại bằng đỉnh dòng đo được.
+  - **Khi đóng tải, chạy `sc_inject.py COMx listen`** để scope FW chụp dòng thật (|d| ≥ 150). Log flash chỉ lưu mẫu dòng khi có cắt ngắn mạch, nên lần không cắt thì log không cho biết dòng lên tới đâu.
+
+### 13.2. Lần 2: tải 4,7 Ω, ắc quy thật, đóng tải 3 lần
+Log `tools/logs/sc_buoc2_20261208/ups_log_aq.txt`. Các bản #7–#9 là lúc đổi nguồn DC sang ắc quy (mất bình → LVD), bỏ qua.
+
+| Lần | Kết quả | Bản log |
+|---|---|---|
+| 1 | Ngắn mạch, mức 0 | #11 |
+| 2 | Quá tải 0x01 mức 0 (320 %) | #12 |
+| 3 | Ngắn mạch, chốt 0x04 | chỉ cộng bộ đếm (`SHORT_HOLD_MIN`, cùng kết quả trong 60 phút) |
+
+Bộ đếm: chốt 0x04 hai lần, 6 xung (= 2 × 3, đúng sau khi sửa lỗi đếm), quá tải 1.
+
+- **Lần 1 (#11), đóng tải gần đỉnh sin:**
+  - Dòng nhảy từ khoảng 16 lên **296 count trong 1 mẫu**. Ba mẫu xác nhận 292 / 284 / 280, cắt ở **mức 0** khoảng 150 µs sau mẫu đầu.
+  - Thử lại: xung 2 sau 17 ms (đỉnh 340), xung 3 sau 34 ms (đỉnh 352), rồi chốt 0x04. HV 315V trước cắt, 300V 1 ms sau cắt.
+  - Đỉnh 352 count ≈ 39A ở HV khoảng 315V cho tổng trở khoảng 8 Ω, tức ngoài tải 4,7 Ω còn khoảng 3,4 Ω nối tiếp (NTC đã ấm + dây). Giả thiết NTC ở mục 13.1 gần đúng.
+  - LM358 ra tới 352 count khi nguội. Giới hạn ±287 trong code là mức bảo đảm khi nóng.
+- **Lần 2 (#12), quá tải:**
+  - Vbat 26,3 → 25,8 → 19,4 → 18,2V qua 3 chu kỳ, HV sụt còn khoảng 134V, RMS 8,0 / 10,2 / 10,2A (đỉnh khoảng 14A ≈ 130 count, dưới ngưỡng ngắn mạch 220). Quá tải mức 0 cắt sau khoảng 40–60 ms.
+  - Ắc quy và push-pull không giữ nổi HV khi bị kéo khoảng 1,3 kW (dòng bình khoảng 65A, sụt 8V → nội trở bình + cầu chì + dây khoảng 0,12 Ω), nên dòng không lên tới ngưỡng ngắn mạch.
+- **Bài học:**
+  - **Cùng một tải, kết quả phụ thuộc pha lúc đóng.** Đóng gần đỉnh: tụ HV đầy, dòng nhảy vọt, mức 0 cắt sau 150 µs. Đóng gần điểm 0: dòng tăng dần trong lúc HV sụt, có thể không chạm 220 và chỉ bảo vệ quá tải cắt sau 40–60 ms. Cầu H khi đó chịu khoảng 10A RMS, vẫn trong khả năng FMH16N50E (16A liên tục).
+  - **Ngoài hiện trường:** chập qua trở trung bình (vài Ω) có thể hiện ra là **quá tải 0x01 mức 0**, không phải 0x04.
+  - **Ắc quy sụt sâu trong lúc thử lại** (FW giữ push-pull chạy khi xả): bình yếu có thể làm MCU reset LVD giữa lúc ngắn mạch.
+  - Trước lúc ngắn mạch, dòng đứng yên ở +16 count suốt 2,4 ms (sin thật thì phải dao động). Có thể là mức 0 lệch khoảng 16 count, cần xem lại bằng `listen`.
+- **Chưa làm:** đo nhiệt MOSFET sau các lần chốt; chụp scope (`sc_inject.py COMx listen`) lúc đóng tải ở nhiều pha; bước 3 (chập thẳng).
+
+## 14. Test bảo vệ ngắn mạch bước 3: chập thẳng đầu ra, ắc quy thật (2026-12-08)
+
+Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). Bộ đếm so với sau bước 2: chốt 0x04 2 → 5 (+3), khóa STOP 0 → 1, tổng xung 6 → 15 (+9 = 3 × 3). **Đúng thiết kế:** mỗi lần chập 3 xung (1 cắt + 2 thử lại) rồi chốt 0x04, lần chốt thứ 3 khóa STOP. Chỉ lần đầu có bản ghi chi tiết (#14), các lần sau chỉ cộng bộ đếm (`SHORT_HOLD_MIN`).
+
+- **#14 (lần chập đầu tiên):**
+  - Bán kỳ âm. Dòng từ khoảng 0 lên **−328 count trong 1 mẫu (< 150 µs)**. −328 là ADC = 0: LM358 chạm 0V, **bão hòa thang đo**, dòng thật còn lớn hơn và không đo được.
+  - Ba mẫu xác nhận −328 / −328 / −328, cắt ở **mức 0** khoảng 150 µs sau mẫu đầu. Sau khi cắt dòng về 0 (8 mẫu bằng 0), tức cầu H đã tắt sạch.
+  - Thử lại: xung 2 sau 18 ms (đỉnh **428**), xung 3 sau 34 ms (đỉnh **420**) ở bán kỳ dương, khoảng 47A tại thời điểm lấy mẫu. Đỉnh thật giữa 2 mẫu có thể cao hơn. Bán kỳ dương chưa bão hòa (giới hạn ADC khoảng 1023 − 327 = 696 count).
+  - HV 320V trước khi cắt, 296V 1 ms sau khi cắt.
+- **Nhận xét:**
+  - Chập cứng nên di/dt rất lớn: dòng vượt thang đo ngay mẫu đầu. Thời gian cắt do FW quyết định (150 µs xác nhận + 0–150 µs chờ khe lấy mẫu), không phụ thuộc dòng lớn bao nhiêu.
+  - Các xung thử lại có dòng lớn hơn xung đầu, vì lúc thử lại tụ HV đã được push-pull nạp lại.
+  - Mỗi lần chập cầu H chịu 3 xung, tối đa 9 xung trước khi khóa STOP. Muốn giảm stress thì hướng là comparator phần cứng → INTP0 (mục 11.2) và/hoặc giảm số lần thử lại.
+  - Lưu ý ngoài lề: chẩn đoán "PP yếu / lên áp chậm" (HV sau 150 ms mới khoảng 60–114V) xuất hiện ở gần như mọi phiên xả, kể cả phiên không có lỗi, trong khi mốc "HV đạt" vẫn ở 2,35 s. Có thể ngưỡng của luật trong `ups_log.py` quá chặt; nên xem lại trước khi tin dòng chẩn đoán này.
+- **Cần kiểm sau test:** nhiệt và tình trạng MOSFET cầu H + push-pull; cho máy xả lại không tải rồi có tải để chắc cầu H còn tốt.

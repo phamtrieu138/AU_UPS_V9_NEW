@@ -31,4 +31,4 @@ Dữ liệu đo: `tools/logs/curr_diag_*.csv` (đọc bằng `tools/curr_diag.py
 
 - [x] **8. ROM gần đầy** (05/12/2026): tắt `CURR_DIAG` + chuyển `isqrt32`, `currRmsUpdate`, `setTAU0_2flag`, `checkTAU0_2flag` sang `__near` (.text). Còn trống ~935 byte `.textf` + ~295 byte `.text`. Ghi chú cũ: Vùng `.textf` kết thúc ở 0x3FE6, còn ~25 byte. Khoảng 0x1E37–0x1FFF (~457 byte) bị bỏ trống vì `.const`/`.textf` đặt cố định ở 0x2000. Tắt `CURR_DIAG` sẽ dư vài trăm byte; lâu dài nên xem lại cấu hình linker.
 - [ ] **9. Đo offset và nhiễu trên 1–2 board khác**, cùng trình tự: bật không lưới → cắm lưới → rút lưới → chạy tải → ngắt tải.
-- [ ] **10. Phát hành:** tắt `CURR_DIAG`, tăng `FIRMWARE_VER` lên 923, ghi `Document/kinh_nghiem.md`, commit.
+- [x] **10. Phát hành** (08/12/2026): tắt `CURR_DIAG` (kéo theo `CURR_SCOPE`), `FIRMWARE_VER` giữ 922 (anh chốt), kinh nghiệm ghi ở `Document/kinh_nghiem.md` mục 10–14. Bảo vệ ngắn mạch đã test 3 bước (bơm tín hiệu, tải 4,7 Ω, chập thẳng) và chốt.

@@ -1,0 +1,123 @@
+Firmware 922, đã lưu .\ups_log_20261208_101234.bin
+
+TÓM TẮT CHẨN ĐOÁN
+  [!] Nghi push-pull (PP) hỏng / yếu: sự kiện #2, #3, #4, #5, #10, #13
+  - Ngắn mạch thật (chốt lỗi): sự kiện #11, #14
+  - Mất nguồn / reset bất thường: sự kiện #2, #6
+  - Ắc quy yếu / mất ắc quy: sự kiện #7, #8, #9
+  - Quá tải: sự kiện #12
+
+BỘ ĐẾM TÍCH LŨY
+  Giờ chạy: 0.3 h    Giờ xả: 0.1 h    Số lần bật PP: 10
+  Ngắn mạch: tự phục hồi 0, khi nạp 0, chốt lỗi 0x04 5, khóa STOP 1
+  Tổng số xung ngắn mạch cầu H đã chịu: 15    Mẫu xác nhận bị loại (nhiễu / nạp tụ): 1
+  Lỗi PP 3, quá tải 1, ắc quy yếu 1, xả quá giờ 0, quá tải khi có lưới 0
+  Reset: WDT 0, LVD 2, khác 0    Phiên xả chết đột ngột: 2
+  Đỉnh dòng lớn nhất từng gặp: ADC 428
+
+SỰ KIỆN (14 bản, cũ nhất trước)
+
+#1  PHIÊN XẢ   lúc 0 ngày 00:00   trạng thái xả / chờ
+    Loại xả, Vbat lúc bắt đầu 28.61V, nhiệt độ 27°C
+    Mốc (giây từ lúc vào xả): relay 0.80, bật PP --, HV đạt --, bật PWM --, chạy ổn 1s --, ngắn mạch đầu tiên --
+    HV sau khi bật PP: 5ms --, 10ms --, 20ms --, 50ms --, 100ms --, 150ms --
+    Vbat sau khi bật PP: 5ms --, 10ms --, 20ms --, 50ms --, 100ms --, 150ms --
+    Kết thúc → STOP (bình thường) sau 0 phút
+    Vbat thấp nhất 27.81V, HV thấp nhất khi có tải --, HV cao nhất --, RMS lớn nhất 0.00A, ngắn mạch tự phục hồi 0
+
+#2  PHIÊN XẢ   lúc 0 ngày 00:00   trạng thái xả / chờ
+    Loại xả, Vbat lúc bắt đầu 24.02V, nhiệt độ 30°C
+    Mốc (giây từ lúc vào xả): relay 0.00, bật PP 2.20, HV đạt 2.50, bật PWM 2.80, chạy ổn 1s 3.80, ngắn mạch đầu tiên --
+    HV sau khi bật PP: 5ms 24V, 10ms 24V, 20ms 24V, 50ms 24V, 100ms 22V, 150ms 60V
+    Vbat sau khi bật PP: 5ms 24.00V, 10ms 24.00V, 20ms 24.00V, 50ms 24.00V, 100ms 24.00V, 150ms 18.00V
+    Kết thúc: MÁY CHẾT / RESET GIỮA PHIÊN (đóng lúc khởi động lại)
+    => Phiên xả chết đột ngột, mốc cuối: chạy ổn 1s
+    => HV sau 150 ms mới 60V → PP yếu / lên áp chậm
+
+#3  LỖI PP   lúc 0 ngày 00:00   trạng thái xả lỗi / kiểm tra lưới
+    Chế độ xả, PP đã chạy 14 s, Vbat 9.90V, HV 13V, có ngắn mạch trong 1 s trước đó: không
+    150 ms trước lỗi (HV / Vbat / I): 296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  224/22.9/0.0  56/18.0/7.0  12/18.0/7.0
+    => HV rơi đột ngột (~30 ms) khi đang chạy → nghi PP chập / cháy
+
+#4  LỖI PP   lúc 0 ngày 00:00   trạng thái xả lỗi / kiểm tra lưới
+    Chế độ xả, PP đã chạy 6 s, Vbat 9.74V, HV 12V, có ngắn mạch trong 1 s trước đó: không
+    150 ms trước lỗi (HV / Vbat / I): 298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  298/24.0/0.0  284/23.8/0.0  96/18.0/0.0  18/18.0/7.1
+    => HV rơi đột ngột (~20 ms) khi đang chạy → nghi PP chập / cháy
+
+#5  LỖI PP   lúc 0 ngày 00:00   trạng thái xả lỗi / kiểm tra lưới
+    Chế độ xả, PP đã chạy 12 s, Vbat 9.98V, HV 12V, có ngắn mạch trong 1 s trước đó: không
+    150 ms trước lỗi (HV / Vbat / I): 296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  296/24.0/0.0  150/18.9/0.0  26/18.0/6.7
+    => HV rơi đột ngột (~20 ms) khi đang chạy → nghi PP chập / cháy
+
+#6  KHỞI ĐỘNG BẤT THƯỜNG   lúc 0 ngày 00:00   trạng thái khởi tạo
+    Nguyên nhân reset: LVD – sụt nguồn (RESF 0x01). Vbat 30.09V, lưới không
+    Phiên xả #2 trước đó chưa đóng, mốc cuối: chạy ổn 1s
+    => Reset do LVD → nguồn MCU bị sụt (PP / cầu H chập, ắc quy sụt)
+
+#7  PHIÊN XẢ   lúc 0 ngày 00:05   trạng thái xả / chờ
+    Loại xả, Vbat lúc bắt đầu 23.28V, nhiệt độ 28°C
+    Mốc (giây từ lúc vào xả): relay 0.80, bật PP --, HV đạt --, bật PWM --, chạy ổn 1s --, ngắn mạch đầu tiên --
+    HV sau khi bật PP: 5ms --, 10ms --, 20ms --, 50ms --, 100ms --, 150ms --
+    Vbat sau khi bật PP: 5ms --, 10ms --, 20ms --, 50ms --, 100ms --, 150ms --
+    Kết thúc: MÁY CHẾT / RESET GIỮA PHIÊN (đóng lúc khởi động lại)
+    => MẤT ẮC QUY (rút bình / đứt dây / đứt cầu chì) (xem #8) → không phải lỗi PP / cầu H / bình yếu
+    => Phiên xả chết đột ngột, mốc cuối: relay
+
+#8  LỖI KHÁC   lúc 0 ngày 00:05   trạng thái xả lỗi / relay
+    Ắc quy yếu (0x03), trước đó xả, bậc quá tải --
+    Vbat 9.54V (TB 1s 16.24V), HV 17V, RMS 0.01A, đã xả 0 phút, ngưỡng ắc quy yếu 19,2V
+    RMS 16 chu kỳ (A): 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+    Vbat 16 chu kỳ (V): 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0 18.0
+    Bộ đếm quá tải từng bậc: 0 0 0 0 0 0 0 0
+    => MẤT ẮC QUY: Vbat 9.54V trong khi dòng chỉ 0.01A → không có bình (rút bình / đứt dây / đứt cầu chì), không phải bình yếu
+
+#9  KHỞI ĐỘNG BẤT THƯỜNG   lúc 0 ngày 00:05   trạng thái khởi tạo
+    Nguyên nhân reset: LVD – sụt nguồn (RESF 0x01). Vbat 26.46V, lưới không
+    Phiên xả #7 trước đó chưa đóng, mốc cuối: relay
+    => Reset do LVD vì mất ắc quy giữa phiên xả (xem #7, #8)
+
+#10  PHIÊN XẢ   lúc 0 ngày 00:05   trạng thái xả / chờ
+    Loại xả, Vbat lúc bắt đầu 26.46V, nhiệt độ 30°C
+    Mốc (giây từ lúc vào xả): relay 0.00, bật PP 2.20, HV đạt 2.35, bật PWM 2.80, chạy ổn 1s 3.80, ngắn mạch đầu tiên 12.70
+    HV sau khi bật PP: 5ms 12V, 10ms 12V, 20ms 12V, 50ms 12V, 100ms 12V, 150ms 68V
+    Vbat sau khi bật PP: 5ms 26.45V, 10ms 26.45V, 20ms 26.45V, 50ms 26.45V, 100ms 26.45V, 150ms 25.95V
+    Kết thúc → nạp (ngắn mạch 0x04) sau 1 phút
+    Vbat thấp nhất 18.12V, HV thấp nhất khi có tải 119V, HV cao nhất 322V, RMS lớn nhất 16.67A, ngắn mạch tự phục hồi 0
+    => HV sau 150 ms mới 68V → PP yếu / lên áp chậm
+
+#11  NGẮN MẠCH   lúc 0 ngày 00:05   trạng thái xả / kiểm tra lưới
+    Chế độ xả, mức cắt 0, trễ 1 mẫu (~150 µs), đỉnh ADC 296
+    Bật PWM được 20754 ms, từ lúc đổi relay 24056 ms, Vbat 24.34V, RMS trước đó 0.01A, TRD1 659
+    HV trước khi cắt 315V, 1 ms sau khi cắt 300V
+    16 mẫu dòng trước khi cắt (count quanh mức 0): 16 16 16 16 16 16 16 16 16 16 16 16 16 16 16 296
+    3 mẫu xác nhận 50 µs: 292 284 280
+    8 mẫu dòng sau khi cắt: 8 8 8 8 8 8 8 8
+    Số xung trong đợt: 3 (xung 2 sau 17 ms, đỉnh 340; xung 3 sau 34 ms, đỉnh 352). Kết quả: chốt lỗi 0x04
+    => Ngắn mạch kéo dài qua các lần retry → ngắn mạch thật ở đầu ra
+
+#12  LỖI KHÁC   lúc 0 ngày 00:05   trạng thái xả lỗi / kiểm tra lưới
+    Quá tải (0x01), trước đó xả, bậc quá tải 0
+    Vbat 18.26V (TB 1s 26.31V), HV 134V, RMS 16.67A, đã xả 0 phút, ngưỡng ắc quy yếu 19,2V
+    RMS 16 chu kỳ (A): 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 8.0 10.2 10.2
+    Vbat 16 chu kỳ (V): 26.3 26.3 26.3 26.3 26.3 26.3 26.3 26.3 26.3 26.3 26.3 26.3 26.3 25.8 19.4 18.2
+    Bộ đếm quá tải từng bậc: 2 3 3 3 3 3 3 3
+    => Tải vọt lên đột ngột
+
+#13  PHIÊN XẢ   lúc 0 ngày 00:15   trạng thái xả / kiểm tra lưới
+    Loại xả, Vbat lúc bắt đầu 28.81V, nhiệt độ 28°C
+    Mốc (giây từ lúc vào xả): relay 0.80, bật PP 2.20, HV đạt 2.35, bật PWM 2.80, chạy ổn 1s 3.80, ngắn mạch đầu tiên 12.70
+    HV sau khi bật PP: 5ms 62V, 10ms 62V, 20ms 62V, 50ms 62V, 100ms 62V, 150ms 114V
+    Vbat sau khi bật PP: 5ms 28.60V, 10ms 28.60V, 20ms 28.60V, 50ms 28.60V, 100ms 28.60V, 150ms 27.85V
+    Kết thúc → STOP (ngắn mạch 0x04) sau 2 phút
+    Vbat thấp nhất 25.42V, HV thấp nhất khi có tải --, HV cao nhất 324V, RMS lớn nhất 4.11A, ngắn mạch tự phục hồi 0
+    => HV sau 150 ms mới 114V → PP yếu / lên áp chậm
+
+#14  NGẮN MẠCH   lúc 0 ngày 00:17   trạng thái xả / kiểm tra lưới
+    Chế độ xả, mức cắt 0, trễ 1 mẫu (~150 µs), đỉnh ADC 324
+    Bật PWM được 2287 ms, từ lúc đổi relay 65535 ms, Vbat 26.31V, RMS trước đó 0.01A, TRD1 2058
+    HV trước khi cắt 320V, 1 ms sau khi cắt 296V
+    16 mẫu dòng trước khi cắt (count quanh mức 0): 0 0 0 0 0 0 0 0 0 0 0 0 -4 0 -4 -328
+    3 mẫu xác nhận 50 µs: -328 -328 -328
+    8 mẫu dòng sau khi cắt: 0 0 0 0 0 0 0 0
+    Số xung trong đợt: 3 (xung 2 sau 18 ms, đỉnh 428; xung 3 sau 34 ms, đỉnh 420). Kết quả: chốt lần 3 → khóa STOP
+    => Ngắn mạch kéo dài qua các lần retry → ngắn mạch thật ở đầu ra
