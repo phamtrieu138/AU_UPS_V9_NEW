@@ -906,7 +906,9 @@ void R_MAIN_UserInit(void)
 	//reset luc dang xa: giu nguon MCU ngay (truoc moi viec khac), main vao thang SYS_DIS.
 	//Chi khi reset do WDT / lenh la / parity RAM / truy cap trai phep (RESF_RESUME_BITS) va KHONG co LVD:
 	//POR (RESF = 0, RAM rac) va LVD (nguon dang sut / dang tat / bi cap nguoc nua voi) -> khoi dong binh thuong
-	if ((logResf & RESF_RESUME_BITS) && !(logResf & RESF_LVD)
+	//Nut dang bam (PB = 1) = nguoi dang bat may: khong tu chay lai. Neu tu chay lai, SYS_DIS hieu lan bam bat
+	//la bam TAT (released = TRUE ngay vong dau, nut giu 0.5s -> SYS_STOP): may "bam khong len" (loi test 2026-12-08)
+	if ((logResf & RESF_RESUME_BITS) && !(logResf & RESF_LVD) && (PB == 0)
 			&& (disMark == DIS_MARK_MAGIC)
 			&& (disRsCnt == (uint8_t) ~disRsCntN) && (disRsCnt < DIS_RESUME_MAX)) {
 		ON_24V_MCU = 1;
