@@ -560,3 +560,23 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
 - **Để sau:**
   - Với lỗi khi sạc, relay buộc phải cắt dòng lỗi. Có thể ra lệnh nhả sao cho tiếp điểm mở đúng lúc dòng qua 0, nhưng cần đo thời gian nhả của K1 trước. Có diode D9 kẹp cuộn dây thì thời gian này dao động vài ms.
   - Phần cứng: mắc zener nối tiếp D9 để relay nhả nhanh hơn; RC snubber hoặc varistor song song tiếp điểm phía lưới; chọn relay chịu được tải motor.
+
+## 17. Trần thời gian bulk, mất lưới khi đang tự xả, bảo vệ lưới khi relay còn hút (2026-12-08, nhánh `fix/bulk-va-tu-xa`)
+
+- **Vấn đề:**
+  - Bulk (state 0) chỉ thoát khi `longRMS ≥ Vabs(T) − 40`. Bình hỏng (chập cell, sunfat nặng) không bao giờ lên tới mức này, nên mạch nạp max 1 A mãi.
+  - Đang tự xả (`SYS_AUTO_DIS`, inverter chạy, relay đã nhả) mà mất lưới thì máy sang `SYS_DIS` từ `DIS_WAIT`: tắt PP/PWM rồi chạy lại cả trình tự. Đầu ra mất khoảng 2,8 s, cửa đang chạy sẽ dừng.
+  - Lưới có lại trong lúc `DIS_WAIT` còn giữ relay thì máy về `SYS_CHARGE`, relay vẫn hút, nhưng 2,5 s đầu (`cnt < SYS_DELAY_RELAY_CHARGE`) main xóa cờ ngắn mạch và không xét quá tải.
+- **Sửa:**
+  - `BULK_MAX_20MIN` = 60 (20 h). Hết trần mà chưa lên ngưỡng hấp thụ thì sang float (state 2), đặt `bulkTimeout`. Khi `bulkTimeout` = 1 thì bỏ điều kiện nạp lại từ bulk (`Vfloat − 80` trong 60 s), tránh vòng bulk 20 h lặp mãi. Cờ xóa khi mất lưới (vào `SYS_DIS`) hoặc khi bình lên được ngưỡng hấp thụ. Mốc thời gian bulk lấy lại mỗi lần vào `SYS_CHARGE`, nên không cộng thời gian xả. Đếm theo `per20minutes`, nên thời điểm cắt sai lệch tối đa 20 phút.
+  - `SYS_AUTO_DIS` case 3, PWM đã bật, mất lưới: đặt `disResume`. Lần vào `SYS_DIS` kế tiếp đi thẳng `DIS_CHECK_LINE` (`cnt = SYS_DELAY_CHECK_LINE`), giữ nguyên PP/PWM/`checkPPflag`. Ngưỡng ngắn mạch và quá tải lúc tự xả đã là của chế độ xả nên không phải nạp lại. Case 0–2 (relay còn hút) và case 3 khi PWM chưa bật vẫn đi `DIS_WAIT` như cũ. `SYS_DIS_ERR` xóa `disResume` (ví dụ lỗi 0x07 ghi đè state cùng vòng).
+  - Tách bảo vệ lưới của `SYS_CHARGE` (ngắn mạch + quá tải ngưỡng lưới) thành `chargeGridProtect()`. Gọi cả trong 2,5 s đầu nếu `relayFlag` đang TRUE (từ `cnt > 1`, sau khi đã nạp ngưỡng chế độ nạp).
+- **Test trên bo (bản `TEST_RELAY`, log `tools/logs/relay_20261208_154717.csv`):**
+  - Ép tự xả, không tải, chờ PWM bật rồi giả mất lưới (2 lần): 7/3 → 1/5 (`DIS_CHECK_LINE`) ngay. Trong ±1,5 s quanh lúc chuyển không mất khung nào và không có khung nào tắt PWM. Không lỗi. Đạt.
+  - Như trên nhưng motor cửa đang chạy bằng inverter (3,5 A): dòng giữ 3,49–3,54 A suốt lúc chuyển, motor chạy tiếp, không báo quá tải (Vbat sụt còn 22,9 V do tải). Đạt.
+  - Giả mất lưới khi đang tự xả nhưng PWM chưa bật: đi đủ trình tự cũ 0 → 5. Đạt.
+  - Motor chạy bằng lưới, giả mất lưới (`DIS_WAIT` giữ relay), bỏ giả mất lưới trước khi motor dừng: về nạp, relay vẫn hút, motor chạy tiếp 3,54 A, không cắt oan dù bảo vệ lưới giờ chạy ngay. Đạt. Chưa thử phía cắt thật trong 2,5 s này (cần bản `TEST_GRID_OVL_LOW`).
+  - Trần bulk: test với `BULK_MAX_20MIN` = 1 (20 phút), bình vơi. Kết quả: (đang test).
+- **Hệ quả cần biết:**
+  - Bình bị cắt bulk vì hết trần vẫn hiện đèn đầy (float). Báo bình yếu/hỏng làm ở bước sau (`Document/phan_tich_binh_yeu.md`).
+  - Mất lưới lúc tự xả mà chưa bật PWM (khoảng 2 s đầu case 3) vẫn ngắt đầu ra khoảng 2,8 s như cũ.
