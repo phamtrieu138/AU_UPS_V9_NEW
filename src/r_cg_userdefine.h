@@ -106,6 +106,7 @@ User definitions
 #define CURR_HW_BAD_WIN			25		//~0.5s
 #define CURR_HW_CHECK_PEAK		250		//chi xet cua so co dinh < 250 (bo qua ngan mach / cat dinh)
 #define CURR_ZERO_TRACK_PEAK	100		//chi bam muc 0 khi dinh cua so < 100 count (tai thuong ~65; khong cat dinh, khong ngan mach)
+//#define UART_OVL			//test: moi cua so RMS 20ms gui 1 khung [seq, RMS, state, errCode, errCnt, Vbat, overRMScnt[8]] (tools/ovl_watch.py). BAN PHAT HANH PHAI TAT
 //#define CURR_DIAG			//test: khung UART 500ms = offset / nhieu nen kenh dong (tools/curr_diag.py). Khong doi bao ve. BAN PHAT HANH PHAI TAT
 #define DG_WIN					133		//CURR_DIAG: so mau dong moi cua so (= cua so RMS, 133 x 150us ~ 20ms)
 #ifdef CURR_DIAG

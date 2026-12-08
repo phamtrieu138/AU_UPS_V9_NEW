@@ -61,6 +61,9 @@ extern uint8_t outputShortFlag;
 extern sysDis_t sysDis;
 analogData_t HV_data, Vbat_data, out_curr_data;
 uint8_t doneCalcuRMS = 0;
+#ifdef UART_OVL
+volatile uint16_t currWinSeq = 0;		//UART_OVL: tang moi lan tinh RMS (cua so 20ms)
+#endif
 //log loi (r_log.c): ISR chup du lieu ngan mach + vong RMS/Vbat theo chu ky
 volatile int8_t logPre[LOG_PRE_N];		//mau dong co dau (ADC - currZero)/4, vong, dung lai khi logCap != 0
 volatile uint8_t logPreIdx = 0;			//cho ghi ke tiep = mau cu nhat khi da dung
@@ -76,7 +79,9 @@ volatile uint8_t logRms[LOG_CYC_N], logVb[LOG_CYC_N], logCycIdx = 0;	//RMS/4 va 
 static uint8_t logOverRun = 0;			//so mau dong lien tiep >= muc thap nhat (do tre bao ve)
 //bao ve qua tai
 const uint16_t overRMSratio[8] = { 320, 210, 155, 140, 130, 120, 110, 105 };
-const uint8_t overRMScntMAX[8] = { 2, 4, 6, 7, 8, 9, 11, 12 };
+//so cua so 20ms vuot nguong lien tiep (dem len / tru dan) truoc khi cat. Dung chung xa, tu xa, co luoi.
+//0.04 / 0.08 / 0.3 / 0.5 / 0.8 / 1.2 / 1.6 / 2 s (cu: 2,4,6,7,8,9,11,12 = 40..240ms, cat oan tai khoi dong dong co)
+const uint8_t overRMScntMAX[8] = { 2, 4, 15, 25, 40, 60, 80, 100 };
 //bao ve ngăn mach
 //muc 0 = ngan mach cung, cat ngay sau 1 mau (1 mau dong = 150us)
 //Nguong (count quanh currZero) <= 280: offset 1.6V (R26 4.7k) + LM358 (0.02..3.0V khi nong) chi con +-287 count,
@@ -442,12 +447,15 @@ void __near currRmsUpdate(void) {
 	s = currMS;
 	currMSnew = 0;
 	EI();
-	ms64 = s * 64 / 133;		//MS x 64, s <= 133 x 512^2 = 34.9M -> s x 64 < 2^31
+	ms64 = s * 64 / 133;		//MS x 64. LM358 gioi han |d| <= ~410 (R26 4.7k) -> s x 64 <= ~1.43G < 2^32
 	if (ms64 < 3UL * 64)
 		out_curr_data.RMS = 1;
 	else
 		out_curr_data.RMS = (uint16_t) (((uint32_t) isqrt32(ms64) * CURR_GAIN_X1000 + 4000) / 8000);
 	doneCalcuRMS = 1;
+#ifdef UART_OVL
+	currWinSeq++;
+#endif
 	//log: RMS/4 va ma Vbat moi chu ky (cho ban ghi qua tai)
 	logRms[logCycIdx] = (out_curr_data.RMS < 1020) ? (uint8_t) (out_curr_data.RMS >> 2) : 255;
 	logVb[logCycIdx] = logVbCode(Vbat_data.RMS);
