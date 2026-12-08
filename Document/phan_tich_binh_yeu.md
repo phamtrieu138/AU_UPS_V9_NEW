@@ -3,10 +3,11 @@
 Ngày: 2026-12-08. Trạng thái: **phân tích, chưa code**. Các chỗ cần anh quyết ghi ở mục 8.
 
 **Đã chốt (2026-12-08):**
-- Không làm phiên đo hằng tuần. Dùng lại tự xả như bản cũ: **mỗi tháng, chạy 24 h**, và kiểm tra bình trong lúc tự xả (mục 4).
+- **Chỉ dùng nội trở R\*** (mục 3) đo khi motor cửa chạy bằng bình. Bỏ chỉ số độ tụt áp ở tải chờ (mục 4.1).
+- **Giữ tự xả 90 ngày** như đã chốt khi rà phần nạp (tăng tuổi thọ bình). Không làm phiên đo hằng tuần.
 - Số gốc của bình phải **tự phát hiện** (thợ không thao tác gì).
 - Kiểu báo ở mục 6: đồng ý.
-- Còn mở: cách xác định bình yếu khi tự xả (mục 4.2), chu kỳ tự xả (mục 4.3).
+- **Thứ tự làm:** thử phương án đo trước (mục 9). Đo được thì mới tính tiếp tự xả, báo, lưu. Không được thì dừng.
 
 ## 1. Bài toán
 
@@ -99,75 +100,19 @@ Cái cần là **độ lặp**, không phải độ chính xác tuyệt đối. 
 ## 4. Khi nào có số đo
 
 - Lúc có lưới, motor chạy bằng lưới, bình không chịu tải nên **không đo được gì**.
-- Có số đo khi motor chạy bằng bình:
-  - **Mất điện thật:** có số đo, nhưng lúc đó đã muộn.
-  - **Tự xả 12 h mỗi 90 ngày:** lưới vẫn có, cửa chạy bằng bình. Đây là cơ hội đo **trước** khi mất điện.
-- ~~Phiên đo ngắn hằng tuần~~: anh không chọn. Chốt: tự xả mỗi tháng, 24 h (như bản cũ).
+- R\* chỉ đo được khi **motor cửa chạy bằng bình**. Có hai nguồn:
+  - **Tự xả 90 ngày** (giữ nguyên chu kỳ đã chốt khi rà phần nạp, để tăng tuổi thọ bình): nếu trong phiên có người dùng cửa. Phiên dài hơn (24 h thay vì 12 h) thì nhiều khả năng có lần cửa chạy hơn; chỉ rút thêm khoảng 0,8 Ah. Chưa quyết, tính sau.
+  - **Mất điện thật:** lần nào có cửa chạy cũng đo được. Lần mất điện đó là muộn, nhưng phát hiện được bình yếu thì kịp báo **trước lần mất điện dài tiếp theo**. Mất điện ngắn khá thường xuyên nên đây có thể là nguồn số đo chính.
+- Phát hiện sẽ chậm (phụ thuộc số lần mất điện có người dùng cửa), có thể vài tháng. Đổi lại bình không chịu thêm lần xả nào.
 
-### 4.1. Trong 24 h tự xả có gì để đo
+### 4.1. Các phương án đã bỏ
 
-- Tải chờ (bộ nhận cửa + inverter chạy không tải) khoảng 60–70 mA DC (`plan.md`). 24 h rút khoảng **1,5–1,7 Ah**, tức 13–18 % bình 9 Ah, 11–14 % bình 12 Ah. Xả nông, gần như không hại bình.
-- Cửa thường được dùng vài lần trong 24 h, mỗi lần khoảng 10–20 A DC trong 10–30 s, tổng cộng chỉ khoảng 0,05–0,2 Ah, nhỏ so với tải chờ.
-- Vậy trong mỗi lần tự xả có **hai loại số đo**:
-  - **Áp tụt theo thời gian ở tải chờ** (mục 4.2, chỉ số A). Lần nào cũng có.
-  - **Nội trở R\*** khi cửa chạy (mục 3, chỉ số B). Chỉ có nếu trong 24 h có người dùng cửa.
-
-### 4.2. Cách xác định bình yếu khi tự xả
-
-**Chỉ số A: độ tụt áp ở tải chờ (ΔV24)**
-
-- Bình còn tốt: rút 1,6 Ah thì SOC còn khoảng 80–85 %, áp nghỉ chỉ tụt khoảng 0,2–0,3 V.
-- Bình đã mất dung lượng: cùng 1,6 Ah là phần lớn dung lượng còn lại, SOC xuống thấp, áp tụt nhiều hơn hẳn.
-
-Ước lượng theo đường cong áp nghỉ – SOC điển hình của VRLA 24 V (100 % khoảng 25,7 V, 50 % khoảng 24,7 V, 0 % khoảng 23,6 V; cần đo lại với bình thật):
-
-| Dung lượng còn lại | SOC sau khi rút 1,6 Ah | Áp cuối (ước) | ΔV24 (ước) |
-|---|---|---|---|
-| 9 Ah (mới) | khoảng 82 % | khoảng 25,3 V | khoảng 0,25 V |
-| 4,5 Ah (50 %) | khoảng 64 % | khoảng 25,0 V | khoảng 0,55 V |
-| 3 Ah (33 %) | khoảng 47 % | khoảng 24,6 V | khoảng 0,9 V |
-| 2 Ah (22 %) | khoảng 20 % | khoảng 24,0 V | khoảng 1,5 V, thường bị ngắt sớm bởi `AUTO_DIS_VEND` |
-
-Cách đo để tránh các sai số lớn:
-
-- **Không lấy áp ngay đầu phiên:** vừa rời float, áp bề mặt còn cao (lần đo motor đầu tiên đã thấy cao giả khoảng 30 %). Lấy `V2h` = `longRMS` ở giờ thứ 2, `Vcuoi` = `longRMS` ở cuối phiên. ΔV24 = `V2h − Vcuoi`.
-- **Chỉ lấy mẫu khi cửa đã đứng yên ít nhất 30 phút**, để áp hồi lại sau lần chạy motor. Nếu đúng giờ thứ 2 hoặc giờ cuối cửa vừa chạy thì dời mốc tới lúc đủ 30 phút yên.
-- **Sai số cầu phân áp (khoảng 1–2 %) gần như không ảnh hưởng:** ΔV là hiệu hai lần đo cùng một kênh, 1 % của 0,5 V chỉ là 5 mV. Sai số tuyệt đối 0,25–0,5 V chỉ ảnh hưởng ngưỡng tuyệt đối (dưới đây), nên ngưỡng tuyệt đối đặt rộng.
-- **So với số gốc của chính máy đó:** tải chờ mỗi máy khác nhau (bộ nhận cửa khác nhau), nên ΔV24 của bình tốt cũng khác nhau giữa các máy. Số gốc = trung vị ΔV24 của 3 lần tự xả đầu tiên sau khi phát hiện bình mới (mục 3.6).
-
-**Chỉ số B: nội trở R\*** (mục 3), nếu trong phiên có cửa chạy. Lấy trung vị các lần đo trong phiên.
-
-**Luật kết luận:**
-
-| Mức | Điều kiện | Hành động |
-|---|---|---|
-| **Yếu chắc chắn** | Tự xả bị ngắt sớm vì áp thấp (`LOG_AD_VEND`: tải nhỏ + áp < 24,3 V liên tục 4 phút; hoặc `LOG_AD_VMIN`: áp < 23,0 V) | Bật cờ bình yếu ngay |
-| **Yếu chắc chắn** | `Vcuoi` < 24,4 V (ngưỡng tuyệt đối, rộng để bao sai số đo) | Bật cờ ngay |
-| **Nghi yếu** | ΔV24 ≥ 2 × số gốc, **hoặc** R\* ≥ 1,5 × số gốc | Cần **2 lần tự xả liên tiếp** đều nghi yếu mới bật cờ (chống báo nhầm do nhiệt độ, tải chờ thay đổi) |
-| Bình tốt | Không rơi vào các dòng trên | Xóa cờ (nếu có) |
-
-- Nhiệt độ: áp nghỉ thay đổi rất ít theo nhiệt (cỡ vài mV/°C cho cả bộ), ΔV24 gần như không cần bù. R\* thì cần bù (mục 3.3).
-- **Ngưỡng 2× và 24,4 V là ước lượng**, phải chốt bằng số đo thật: một lần tự xả 24 h với bình tốt và một lần với bình yếu (mục 8).
-
-**Tự phát hiện bình mới (thợ không thao tác):**
-
-- Thay bình thì UPS hầu như luôn bị rút bình. Khi có lại bình và lần nạp đầu tiên đi qua bulk dài (bình mới thường chưa đầy), đánh dấu "có thể là bình mới".
-- Lần tự xả kế tiếp: nếu ΔV24 ≤ 0,6 × số gốc **hoặc** R\* ≤ 0,7 × số gốc thì coi là bình mới: xóa cờ bình yếu, lấy lại số gốc từ 3 lần tự xả tiếp theo.
-- Máy mới xuất xưởng (chưa có số gốc): chỉ dùng các dòng "yếu chắc chắn" cho tới khi có đủ 3 lần.
-- Lưu ý: nếu máy đi kèm bình đã yếu từ đầu thì số gốc cũng là của bình yếu. Các dòng tuyệt đối vẫn bắt được bình rất yếu.
-
-### 4.3. Bao lâu tự xả một lần
-
-| Chu kỳ | Phát hiện bình yếu chậm nhất (luật 2 lần liên tiếp) | Ảnh hưởng tuổi thọ bình | Ghi chú |
-|---|---|---|---|
-| 14 ngày | khoảng 1 tháng | 26 lần hấp thụ 4 h / năm | Hấp thụ ở 29 V nhiều hơn, tăng ăn mòn cực dương |
-| **30 ngày (đề xuất)** | **khoảng 2 tháng** | 12 lần / năm | Bằng bản cũ (anh chọn). Mỗi lần chỉ xả 13–18 % |
-| 90 ngày (bản hiện tại) | khoảng 6 tháng | 4 lần / năm | Quá chậm để báo trước |
-
-- Bình VRLA mất dung lượng dần trong nhiều tháng, nên chu kỳ 30 ngày với luật 2 lần liên tiếp là đủ để báo trước khi bình hết hẳn.
-- Mỗi lần tự xả xong, bình nạp lại bulk + hấp thụ 4 h (29 V ở 25 °C, có bù nhiệt). Đây là phần hao mòn chính của tự xả, nhưng 12 lần / năm vẫn nằm trong khuyến cáo nạp cân bằng định kỳ của các hãng.
-- Nếu mất điện ngay sau tự xả, bình còn khoảng 80–85 %. Với tải chờ 65 mA, 48 h cần khoảng 3,1 Ah, vẫn đủ với bình 9 Ah còn tốt.
-- **Đề xuất:** `AUTO_DIS_PERIOD_DAY` 90 → **30**, `AUTO_DIS_MAX_MIN` 720 → **1440** (24 h). Các điều kiện ngắt sớm (`AUTO_DIS_VEND`, `AUTO_DIS_VMIN_LOAD`) giữ nguyên, nay dùng luôn làm tín hiệu bình yếu.
+| Phương án | Vì sao bỏ |
+|---|---|
+| Phiên đo ngắn hằng tuần | Anh không chọn (thêm lần chuyển relay, thêm lần xả) |
+| Rút chu kỳ tự xả về 30 ngày | Đi ngược quyết định 90 ngày để tăng tuổi thọ bình (`plan.md`). Ghi nhầm ở bản trước của file này |
+| Chỉ số A: độ tụt áp ở tải chờ trong 24 h tự xả | Khó: phụ thuộc đường cong áp – SOC chưa đo, tải chờ khác nhau giữa các máy, áp bề mặt; độ tụt của bình tốt và bình yếu chỉ chênh vài trăm mV |
+| Độ sụt Vbat lúc bật PP (lần nào vào xả cũng có, không cần cửa chạy) | Log flash 2026-12-08: độ sụt 0,05–0,30 V giữa các phiên, phụ thuộc HV còn sót trong tụ (178 V hay 290 V) chứ không phụ thuộc bình |
 
 ## 5. Tự kiểm PP và cầu H lúc tự xả
 
@@ -205,23 +150,59 @@ Cách đo để tránh các sai số lớn:
 
 ## 7. Chi phí và rủi ro
 
-- **ROM (cập nhật sau khi gộp mục 1 + 3 + 4 vào `develop`, e76f56c):** `.textf` kết thúc ở 0x3F11, chỉ còn **khoảng 238 byte**; vùng `.text` trước 0x2000 còn khoảng 460 byte nhưng chỉ dùng được cho hàm `__near`. Tính năng này (ΔV24, R\*, số gốc, cờ, kiểu bíp, bản ghi log) ước khoảng 600–900 byte, **chắc chắn không đủ**. Hướng gỡ, theo thứ tự nên làm:
+- **ROM (cập nhật sau khi gộp mục 1 + 3 + 4 vào `develop`, e76f56c):** `.textf` kết thúc ở 0x3F11, chỉ còn **khoảng 238 byte**; vùng `.text` trước 0x2000 còn khoảng 460 byte nhưng chỉ dùng được cho hàm `__near`. Tính năng này (R\*, số gốc, cờ, kiểu bíp, bản ghi log) ước khoảng 500–800 byte, **khả năng cao không đủ**. Hướng gỡ, theo thứ tự nên làm:
   - **License CC-RL:** hết hạn nên `-Odefault` bị hạ xuống `-Olite` (cảnh báo W0511187 mỗi lần build). Có license, mức tối ưu đầy đủ thường làm code nhỏ đi đáng kể (cỡ 10–20 %, khoảng 1–2 KB). Đây là cách gỡ lớn nhất và không phải sửa code.
   - Bỏ code `LED_D_UPDATE` / `ledDmoi` khi `D_TYPE` = 0 (dùng `#if`).
   - Chuyển thêm hàm nhỏ sang `__near` để dùng vùng `.text` trống (`todo_doc_dong.md` mục 8).
-  - Nếu vẫn thiếu thì làm theo đợt: đợt 1 chỉ số A (ΔV24) + ngắt sớm + cờ inverter lỗi + bíp; đợt 2 thêm R\*.
+  - Nếu vẫn thiếu thì làm theo đợt: đợt 1 tự xả ngắt sớm (đã có) + cờ inverter lỗi + bíp; đợt 2 thêm R\*.
 - **Data flash:** cờ và số gốc đổi tối đa vài lần mỗi năm, không đáng kể so với log hiện có.
 - **Báo nhầm:** ngưỡng chưa có số đo bình yếu thật. Đề xuất bản đầu chỉ **ghi log, không bíp**, chạy thử vài máy rồi mới bật báo.
 
 ## 8. Cần anh quyết / cung cấp
 
-Đã trả lời: phiên tuần (không, tự xả 30 ngày / 24 h), số gốc (tự phát hiện), kiểu báo (đồng ý).
+Đã trả lời: không làm phiên tuần, giữ tự xả 90 ngày, chỉ dùng R\*, số gốc tự phát hiện, kiểu báo (đồng ý), làm thử đo trước.
 
-Còn lại:
+Còn lại (sau khi có kết quả mục 9):
 
-1. **Số đo thật để chốt ngưỡng (quan trọng nhất):** chạy 1 lần tự xả 24 h với bình tốt và 1 lần với bình yếu (nếu có). Dùng bản `TEST_RELAY` (lệnh `E6` ép tự xả ngay), ghi `relay_watch` hoặc khung UART thường, có vài lần chạy cửa trong phiên. Từ đó lấy ΔV24, `Vcuoi`, R\* thật.
-2. Đồng ý chu kỳ 30 ngày / 24 h (mục 4.3) và luật kết luận (mục 4.2)?
-3. Có cần cách tắt báo bằng nút không (mục 6)?
-4. Bản đầu chỉ ghi log hay bật báo luôn?
-5. License CC-RL: có mua / gia hạn được không? Quyết định cách gỡ ROM (mục 7).
-6. Phần cứng bản sau: có thêm đo áp AC đầu ra được không? Đây là cách chắc chắn nhất để kiểm inverter.
+1. Bộ bình yếu cho thử 3 (mục 9.2).
+2. Phiên tự xả 90 ngày: 24 h hay giữ 12 h (mục 4)?
+3. Có cần cách tắt báo bằng nút không (mục 6)? Bản đầu chỉ ghi log hay bật báo luôn?
+4. License CC-RL: có mua / gia hạn được không? Quyết định cách gỡ ROM (mục 7).
+5. Phần cứng bản sau: có thêm đo áp AC đầu ra được không? Đây là cách chắc chắn nhất để kiểm inverter.
+
+## 9. Thử nghiệm kiểm chứng R\* (đang làm)
+
+**Thứ tự đã thống nhất (2026-12-08):** thử phương án đo trước. Chỉ khi R\* phân biệt được bình tốt và bình yếu mới tính tiếp tự xả (24 h hay 12 h), báo khách, lưu data flash. Nếu không đạt thì dừng phương án, khỏi làm các phần kia.
+
+**Không sửa firmware:** bản có `TEST_RELAY` đã gửi khung 20 ms (Vbat, dòng ra, state, relay). Ghi bằng `tools/relay_watch.py COMx`, tính trên PC bằng `tools/rint_calc.py`:
+
+```
+python tools/rint_calc.py tools/logs/relay_*.csv [--csv ketqua.csv]
+```
+
+`rint_calc.py` tự tìm các lần motor chạy bằng bình (state xả / tự xả, relay nhả; dòng < 0,5 A ít nhất 1 s rồi vượt 1,5 A), lấy `Vtruoc` = trung bình 1 s trước, `Vtai` và `Iac` = trung bình 0,5–2 s sau khi chạy (bỏ dòng khởi động, dòng phải ổn định lệch < 10 %). In thêm thời gian đã chạy bằng bình và thời gian nghỉ trước lần chạy.
+
+### 9.1. Kết quả sơ bộ từ log có sẵn (cùng một bình, 7 lần)
+
+| Đã chạy bằng bình | Nghỉ trước đó | R\* (mΩ) |
+|---|---|---|
+| 6–8 s (vừa rời lưới, 3 lần) | 4–7 s | 77,2 / 86,9 / 89,9 |
+| 19–82 s (4 lần) | 2–3 s | 63,5 / 64,5 / 69,3 / 69,8 |
+
+- Các lần đã chạy bình lâu hơn khá ổn định: khoảng ±5 % quanh 67 mΩ.
+- Ngay sau khi rời lưới cao giả 15–35 % (áp bề mặt sau float).
+- Thời gian nghỉ trong các log cũ chỉ 2–7 s, áp chưa hồi hẳn. Phải đo lại có kiểm soát.
+
+### 9.2. Quy trình thử
+
+| Thử | Cách làm | Mục đích / tiêu chí |
+|---|---|---|
+| **1. Độ lặp, bình tốt** | Rút lưới, chạy bình không tải 10 phút. Cho cửa chạy lên/xuống 8–10 lần, mỗi lần nghỉ ít nhất 1 phút | R\* lệch ≤ ±10 %. Xem riêng chiều lên / chiều xuống (dòng khác nhau) |
+| **2. Bao lâu thì ổn định** | Bình đầy (float lâu), rút lưới, cho cửa chạy ở các mốc khoảng 0, 2, 5, 10, 20 phút | Biết phải bỏ bao lâu đầu phiên; quyết định mất điện ngắn có đo được không |
+| **3. Bình yếu** | Như thử 1 với bộ bình yếu. Nếu được, ước dung lượng thật (chạy tải đèn tới khi máy cắt, tính Ah) | R\* bình yếu ≥ 1,5 × bình tốt |
+
+**Phương án dùng được nếu:** thử 1 đạt (độ lặp ≤ ±10 %) **và** thử 3 đạt (tỷ lệ ≥ 1,5). Thử 2 quyết định quy tắc bỏ mẫu đầu phiên.
+
+### 9.3. Kết quả
+
+(chưa có)
