@@ -1106,8 +1106,12 @@ static void currDiagFill(void) {
 	dgPWin = 0;
 }
 #endif
-#if defined(UART_FAST_VBAT) || defined(CURR_SCOPE)
+#if defined(UART_FAST_VBAT) || defined(CURR_SCOPE) || defined(UART_OVL)
 extern volatile uint16_t g_uart0_tx_count;
+#endif
+#ifdef UART_OVL
+extern volatile uint16_t currWinSeq;
+extern uint8_t overRMScnt[8];
 #endif
 #ifdef CURR_SCOPE
 extern volatile int16_t scFrame[SCOPE_N + 3];
@@ -1136,6 +1140,37 @@ void uartSendData(void) {
 #endif
 	if (logDumping())
 		return;				//dang dump log qua UART
+#ifdef UART_OVL
+	//test qua tai: moi cua so 20ms 1 khung (30 byte ~2.6ms o 115200), thay khung 500ms.
+	//Gui o vong SAU vong tinh RMS de overRMScnt da duoc may trang thai cap nhat theo RMS nay
+	{
+		static uint16_t ovlSeq = 0;
+		static uint8_t ovlWait = 0;
+		if (ovlWait) {
+			if (g_uart0_tx_count)
+				return;
+			ovlWait = 0;
+			dataUartOut[0] = 0xAA;
+			uartPut16(0, ovlSeq);
+			uartPut16(1, out_curr_data.RMS);
+			uartPut16(2, sysCom.state);
+			uartPut16(3, (sysCom.state == SYS_CHARGE_ERR) ? sysCharg.errCode : sysDis.errCode);
+			uartPut16(4, sysDis.errCnt);
+			uartPut16(5, Vbat_data.RMS);
+			for (i = 0; i < 8; i++)
+				uartPut16((uint8_t) (6 + i), overRMScnt[i]);
+			sum = 0;
+			for (i = 1; i <= 2 * UART_CH; i++)
+				sum += dataUartOut[i];
+			dataUartOut[1 + 2 * UART_CH] = sum;
+			R_UART0_Send(dataUartOut, 2 + 2 * UART_CH);
+		} else if (currWinSeq != ovlSeq) {
+			ovlSeq = currWinSeq;
+			ovlWait = 1;
+		}
+		return;
+	}
+#endif
 #ifdef CURR_SCOPE
 	if (g_uart0_tx_count)
 		return;				//khung truoc chua gui xong (khung 500ms tre toi da ~23ms)

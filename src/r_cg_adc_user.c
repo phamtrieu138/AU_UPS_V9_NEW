@@ -61,6 +61,9 @@ extern uint8_t outputShortFlag;
 extern sysDis_t sysDis;
 analogData_t HV_data, Vbat_data, out_curr_data;
 uint8_t doneCalcuRMS = 0;
+#ifdef UART_OVL
+volatile uint16_t currWinSeq = 0;		//UART_OVL: tang moi lan tinh RMS (cua so 20ms)
+#endif
 //log loi (r_log.c): ISR chup du lieu ngan mach + vong RMS/Vbat theo chu ky
 volatile int8_t logPre[LOG_PRE_N];		//mau dong co dau (ADC - currZero)/4, vong, dung lai khi logCap != 0
 volatile uint8_t logPreIdx = 0;			//cho ghi ke tiep = mau cu nhat khi da dung
@@ -450,6 +453,9 @@ void __near currRmsUpdate(void) {
 	else
 		out_curr_data.RMS = (uint16_t) (((uint32_t) isqrt32(ms64) * CURR_GAIN_X1000 + 4000) / 8000);
 	doneCalcuRMS = 1;
+#ifdef UART_OVL
+	currWinSeq++;
+#endif
 	//log: RMS/4 va ma Vbat moi chu ky (cho ban ghi qua tai)
 	logRms[logCycIdx] = (out_curr_data.RMS < 1020) ? (uint8_t) (out_curr_data.RMS >> 2) : 255;
 	logVb[logCycIdx] = logVbCode(Vbat_data.RMS);
