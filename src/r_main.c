@@ -173,6 +173,18 @@ void main(void)
 	LED_YELLOW = 1;
 	LED_RED = 0;
 	if (disResumeBoot) {
+		//cho ~50ms cho loc Vbat / HV on dinh (duong thuong co 500ms SYS_STARTUP): log ban khoi dong, dau phien xa
+		//va kiem Vbat khong doc gia tri dang len tu 0 (test 2026-12-08: log ghi Vbat 0V / 14.4V)
+		uint8_t n = 0;
+		while (n < 50) {
+			if (checkTAU0_2flag() == 0) {
+				currRmsUpdate();
+				hvRmsUpdate();
+				R_WDT_Restart();
+				setTAU0_2flag();
+				n++;
+			}
+		}
 		//bo SYS_STARTUP (doc chan test P1.0) va SYS_INIT: vao xa du trinh tu (reset da tat PP / PWM / relay)
 		timeOfChargeState = ABS_TIME_20MIN;
 		SOC = 5;
