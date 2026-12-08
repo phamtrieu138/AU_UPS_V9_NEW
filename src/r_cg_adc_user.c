@@ -61,7 +61,8 @@ extern uint8_t outputShortFlag;
 extern sysDis_t sysDis;
 analogData_t HV_data, Vbat_data, out_curr_data;
 uint8_t doneCalcuRMS = 0;
-#ifdef UART_OVL
+uint16_t currIdleWin = 0;		//so cua so RMS (~20ms) lien tuc co dong < RELAY_IDLE_CURR (bao ve relay)
+#if defined(UART_OVL) || defined(TEST_RELAY)
 volatile uint16_t currWinSeq = 0;		//UART_OVL: tang moi lan tinh RMS (cua so 20ms)
 #endif
 //log loi (r_log.c): ISR chup du lieu ngan mach + vong RMS/Vbat theo chu ky
@@ -453,7 +454,13 @@ void __near currRmsUpdate(void) {
 	else
 		out_curr_data.RMS = (uint16_t) (((uint32_t) isqrt32(ms64) * CURR_GAIN_X1000 + 4000) / 8000);
 	doneCalcuRMS = 1;
-#ifdef UART_OVL
+	//bao ve relay: dem so cua so lien tuc dong nho
+	if (out_curr_data.RMS < RELAY_IDLE_CURR) {
+		if (currIdleWin < 0xFFFF)
+			currIdleWin++;
+	} else
+		currIdleWin = 0;
+#if defined(UART_OVL) || defined(TEST_RELAY)
 	currWinSeq++;
 #endif
 	//log: RMS/4 va ma Vbat moi chu ky (cho ban ghi qua tai)

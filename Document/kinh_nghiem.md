@@ -523,4 +523,40 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
 - **Test tải động cơ cửa, xả (log `tools/logs/ovl_20261208/`):** 113 s, 7 lần khởi động, 0 lần cắt, 0 mất khung.
   - Dòng khởi động nhẹ: đỉnh 4,1–4,55 A (110–122 %), chỉ 60–80 ms. Bộ đếm cao nhất: 105 % 4/100, 110 % 3/80, 120 % 1/60. Với bảng cũ động cơ này cũng không bị cắt.
   - Chạy ổn định 3,70–3,82 A, **sát mức 100 % (3,73 A)**, cách bậc 105 % (3,92 A) chỉ 3–5 %. RMS từng cửa sổ dao động vài % nên bộ đếm 105 % nhảy lên 1–4 rồi tự trừ. Bảng cũ (12 cửa sổ) dễ cắt oan hơn nhiều khi tải này nóng lên.
-- **Chưa test:** tải 4,2–4,5 A liên tục (phải cắt 0x01 sau ~1,2–1,6 s); có lưới chạy tải lớn rồi rút lưới (bản sửa memset). Chưa merge vào `develop`.
+- **Chưa test:** tải 4,2–4,5 A liên tục (phải cắt 0x01 sau ~1,2–1,6 s); có lưới chạy tải lớn rồi rút lưới (bản sửa memset). Đã merge vào `develop` ngày 2026-12-08 (e220354).
+
+## 16. Bảo vệ relay chuyển nguồn K1: chỉ chuyển khi không có dòng (2026-12-08, nhánh `feature/bao-ve-relay`)
+
+- **Phân tích:**
+  - K1 là relay 2 tiếp điểm: hút thì OUT nối lưới (L/N), nhả thì OUT nối inverter (IVT_OUT1/2). Lưới và inverter chỉ chập nhau được qua hồ quang lúc relay đang đảo.
+  - Thứ tự FW cũ đã đúng: PWM/PP luôn tắt trước rồi mới đảo relay, cách 1,4–2,5 s. Cầu H khi tắt (`P1.5 = P1.2 = 1`) là cả 4 MOSFET đều khóa, vì gate driver 2ED2103 đảo mức logic.
+  - Cửa cuốn mất điện khoảng 1 s là motor không tự chạy lại. Mọi lần relay **đóng** đều xảy ra sau khi đầu ra đã mất điện từ 1,3 s trở lên, nên lúc đóng không có dòng.
+  - Relay chỉ phải **cắt dòng** ở những chỗ nhả khỏi lưới trong lúc lưới còn điện: vào tự xả, lưới sụt (`LINE_IN` = 0 mà lưới vẫn còn), và lỗi khi sạc.
+  - Lỗi cũ nặng nhất: quá tải hoặc ngắn mạch phía lưới thì `SYS_CHARGE_ERR` (5 s) → `SYS_CHARGE` (2,5 s) → hút relay lại, lặp mãi. Cứ khoảng 7,5 s relay lại đóng rồi cắt dòng lỗi một lần, có thể là nguyên nhân chết relay ngoài hiện trường.
+- **Sửa:**
+  - `currIdleWin`: đếm số cửa sổ RMS 20 ms liên tục có dòng < `RELAY_IDLE_CURR` = 50 (0,5 A, mức này cắt không gây hồ quang).
+  - **Lỗi khi sạc:** thời gian chờ trước khi hút relay lại gấp đôi sau mỗi lần lỗi, tính từ lúc nhả relay: 5, 10, 20, … 1280 s; từ lần lỗi thứ 10 cố định 30 phút. Đếm theo `sysCom.clock.sec`, không đếm vòng main. Trong lúc chờ: vẫn ở `SYS_CHARGE`, relay nhả, vẫn sạc ắc quy, đèn `LED_CHARGE_ERR`, mất lưới thì chuyển sang xả. Mức về 0 khi relay hút ổn định 10 phút hoặc khi mất lưới. Bấm nút thì thử lại ngay nhưng không hạ mức.
+  - **Vào tự xả** chỉ khi relay đang hút và dòng nhỏ liên tục 5 s (`RELAY_IDLE_WIN_AUTO` = 250). Ở case 2 kiểm tra lại: nếu cửa vừa chạy thì quay về `SYS_CHARGE`, giữ `chargeState`, relay không đổi trạng thái. Chỗ reset `timeOnline` dời từ case 0 sang lúc nhả relay.
+  - **`DIS_WAIT` (lưới sụt):** relay còn hút thì chờ dòng nhỏ liên tục 1 s mới nhả, tối đa `RELAY_WAIT_MAX` = 30000 vòng (khoảng 30 s, một hành trình cửa) rồi nhả bắt buộc. Khi nhả, đặt lại `cnt = SYS_DELAY_RELAY_DIS` để PP vẫn bật sau 1,4 s và PWM sau 2 s. **Bắt buộc phải đặt lại mốc này**: nếu không, relay nhả muộn thì PP/PWM bật ngay sau đó, đúng lúc tiếp điểm còn đang rời khỏi lưới.
+  - Trong lúc chờ ở `DIS_WAIT`: dùng ngưỡng quá tải lưới (4,5 A) thay cho ngưỡng xả (3,73 A), vì tải đang chạy bằng lưới, và motor 3,8 A sát ngưỡng xả. Lưới có lại thì quay về `SYS_CHARGE` luôn, relay không đổi trạng thái. `SYS_DIS_ERR` giờ đặt `relayFlag = FALSE`.
+  - Ban đầu đặt chờ tối đa 2 s. Test thấy motor 3,8 A chạy lâu hơn nên relay vẫn cắt dòng, vì vậy nâng lên 30 s.
+- **Công cụ test** (bản phát hành tắt):
+  - `#define TEST_GRID_OVL_LOW`: ngưỡng quá tải lưới 0,5 A, để có tải bất kỳ là cắt.
+  - `#define TEST_RELAY`: lệnh UART `AA BB CC DD E5 01/00` giả mất lưới trong khi lưới vẫn có điện (đúng tình huống lưới sụt), `E6` ép vào tự xả; khung UART mỗi 20 ms. Đọc bằng `tools/relay_watch.py COMx` (phím `l` / `k` / `a`).
+- **Kết quả test trên bo (log `tools/logs/relay_20261208_145155.csv`):**
+  - Lỗi khi sạc (bản `TEST_GRID_OVL_LOW`, tải liên tục): relay hút lại sau khoảng 7,5 / 10 / 20 / 40 / 80 / 160 s. Bấm nút thì hút ngay, lần chờ sau vẫn gấp đôi. Mất lưới hoặc chạy ổn định 10 phút thì về mức 0. Đạt.
+  - Giả mất lưới lúc cửa đứng yên: relay nhả ở 0,8 s, dòng khoảng 0. PP bật sau 1,4 s, PWM sau 2,0 s.
+  - Giả mất lưới lúc motor chạy 3,57 A: relay giữ hút 5,7 s cho tới khi motor dừng, nhả lúc dòng 0,28 A. Không báo quá tải trong lúc chờ.
+  - Tải liên tục 1,27 A: nhả bắt buộc sau 30,9 s. Lưới có lại trong lúc chờ: về sạc, relay không đổi trạng thái, motor không bị ngắt.
+  - Ép tự xả lúc motor chạy hoặc lúc có tải liên tục: không vào. Motor dừng được 5 s mới vào, nhả relay lúc dòng khoảng 0.
+  - Rút lưới thật: relay nhả ở 0,8 s như cũ.
+  - Lúc relay đổi trạng thái, RMS lên khoảng 0,26–0,28 A trong 1 cửa sổ do nhiễu đóng/ngắt. Vẫn dưới ngưỡng 0,5 A nên không ảnh hưởng.
+  - Bản chạy thật (đã tắt define test): user chạy thử cắm/rút lưới, cho cửa chạy bằng lưới và bằng inverter, báo OK.
+- **Hệ quả cần biết:**
+  - Nếu đầu ra UPS có tải chạy liên tục trên 0,5 A thì không bao giờ vào tự xả, và lúc lưới sụt relay phải chờ đủ 30 s mới nhả.
+  - Trong 30 s chờ ở `DIS_WAIT`, còi và đèn đã báo đang xả dù tải vẫn chạy bằng lưới.
+  - Bỏ tự xả ở case 2 sẽ để lại trong log flash một phiên xả ngắn khoảng 0,3 s. Hiếm gặp.
+  - Lỗi trong lúc chờ ở `DIS_WAIT` (`SYS_DIS_ERR` nhả relay) mới chỉ rà code, chưa test.
+- **Để sau:**
+  - Với lỗi khi sạc, relay buộc phải cắt dòng lỗi. Có thể ra lệnh nhả sao cho tiếp điểm mở đúng lúc dòng qua 0, nhưng cần đo thời gian nhả của K1 trước. Có diode D9 kẹp cuộn dây thì thời gian này dao động vài ms.
+  - Phần cứng: mắc zener nối tiếp D9 để relay nhả nhanh hơn; RC snubber hoặc varistor song song tiếp điểm phía lưới; chọn relay chịu được tải motor.

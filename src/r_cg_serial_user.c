@@ -64,6 +64,9 @@ extern uint8_t timeOfChargeState;
 extern volatile int8_t tempTestC;
 extern volatile uint8_t tempTestValid;
 #endif
+#ifdef TEST_RELAY
+extern volatile uint8_t testFakeLine, testAutoDisNow;
+#endif
 #ifdef TEST_FORCE_FLOAT
 extern volatile uint8_t testForceState;
 extern volatile uint8_t testKpDiv, testKiDiv, testPIreset;
@@ -182,8 +185,27 @@ void uartReceiveHandle(uint8_t dataIn) {
 			break;
 		}
 #endif
+#ifdef TEST_RELAY
+		else if (inputData == 0xE5) {	//AA BB CC DD E5 <n>: n = 1 gia mat luoi, 0 bo (test bao ve relay)
+			uartState = 11;
+			break;
+		} else if (inputData == 0xE6) {	//AA BB CC DD E6 <x>: ep tu xa (test bao ve relay)
+			uartState = 12;
+			break;
+		}
+#endif
 		uartState = 0;
 		break;
+#ifdef TEST_RELAY
+	case 11:
+		testFakeLine = inputData ? 1 : 0;
+		uartState = 0;
+		break;
+	case 12:
+		testAutoDisNow = 1;
+		uartState = 0;
+		break;
+#endif
 #ifdef TEMP_TEST_OVERRIDE
 	case 5:
 		tempTestC = (int8_t) inputData;
