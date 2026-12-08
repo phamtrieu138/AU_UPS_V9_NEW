@@ -106,6 +106,11 @@ volatile uint8_t testForceState = 2;
 #endif
 //tu xa: dem tai nho on dinh va ap thap lien tuc (ms)
 static uint32_t autoDisLightMs = 0, autoDisLowVMs = 0;
+//bao ve relay: loi khi nap -> cho truoc khi hut relay lai (chargeErrWaitTask)
+static uint8_t chgErrLvl = 0;		//so lan loi nap lien tiep (kep CHG_ERR_LVL_MAX)
+static uint16_t chgWaitS = 0;		//giay con lai truoc khi duoc hut relay lai
+static uint16_t chgOkS = 0;			//giay relay hut on dinh khong loi
+static void chargeErrWaitTask(void);
 uint8_t timeOfChargeState = ABS_TIME_20MIN, SOC = 1;
 static uint8_t overCurrentCnt = 0;
 #ifdef TEST_DIS_CYCLE
@@ -480,6 +485,11 @@ void main(void)
 					}
 					sysCharg.resetChargCnt = 0;
 					outputShortFlag = 0;
+				} else if (chgWaitS != 0) {
+					//bao ve relay: dang cho sau loi nap -> relay nha, van nap AQ; mat luoi thi sang xa
+					outputShortFlag = 0;
+					if (sysCharg.lineFlag == 0)
+						sysCom.state = SYS_DIS;
 				} else {
 					sysDis.relayFlag = TRUE;
 					//bao ve Ngắn mạch
@@ -566,6 +576,8 @@ void main(void)
 					}
 					break;
 				}
+				if ((chgWaitS != 0) && (sysDis.relayFlag == FALSE))
+					sysCom.ledState = LED_CHARGE_ERR;		//dau ra dang cat co chu y sau loi nap
 				//PI to conftrol float voltage
 				chargeVolADJ(sysCharg.floatVoltageSet);
 				//reset chargeState if Vbat < Vfloat(T) - 80 over 60s (cu: 2650 co dinh, sat float khi nong)
@@ -737,6 +749,14 @@ void main(void)
 				}
 				break;
 			case SYS_CHARGE_ERR:
+				if (sysCom.cnt == 0) {
+					//bao ve relay: moi lan loi nap, thoi gian cho hut relay lai x2 (5s, 10s, ... tran 30 phut)
+					chgWaitS = (chgErrLvl >= CHG_ERR_LVL_MAX) ?
+							CHG_WAIT_MAX_S : (uint16_t) ((uint16_t) CHG_WAIT_MIN_S << chgErrLvl);
+					if (chgErrLvl < CHG_ERR_LVL_MAX)
+						chgErrLvl++;
+					chgOkS = 0;
+				}
 				setPowerMCU_ON();
 				outputShortFlag = 0;
 				sysDis.PWMflag = FALSE;
@@ -784,6 +804,7 @@ void main(void)
 				}
 				pushButtonCheck(&(sysDis.pushButton)); 		//check push button
 				lineInCheck(&sysCharg.lineFlag);
+				chargeErrWaitTask();
 				//ISR ngan mach da tat PP, khong bat lai khi state chua chuyen sang ERR
 				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)) ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull (SYS_DIS: giu push pull khi retry)
 				RELAYcontrol(sysDis.relayFlag); 		// control ON/OFF relay
@@ -845,6 +866,32 @@ void R_MAIN_UserInit(void)
 }
 
 /* Start user code for adding. Do not edit comment generated here */
+///////////////////////////
+//bao ve relay, goi moi vong main: dem giay cho hut relay lai sau loi nap, ve muc 0 khi relay hut on dinh
+//CHG_OK_RESET_S hoac mat luoi; bam nut (canh nhan) thi thu lai ngay, khong ha muc
+static void chargeErrWaitTask(void) {
+	static uint16_t secPrev = 0;
+	static uint8_t btnPrev = 0;
+	uint16_t sec = sysCom.clock.sec;
+	if (sec != secPrev) {
+		secPrev = sec;
+		if (chgWaitS != 0)
+			chgWaitS--;
+		if ((sysCom.state == SYS_CHARGE) && (sysDis.relayFlag == TRUE)) {
+			if (chgOkS < CHG_OK_RESET_S)
+				chgOkS++;
+			else
+				chgErrLvl = 0;
+		}
+	}
+	if (sysCharg.lineFlag == 0) {
+		chgErrLvl = 0;
+		chgWaitS = 0;
+	}
+	if (sysDis.pushButton && (btnPrev == 0))
+		chgWaitS = 0;
+	btnPrev = sysDis.pushButton;
+}
 ///////////////////////////
 void timeOnlineContinuos(void) {
 	static uint16_t tick = 0;
