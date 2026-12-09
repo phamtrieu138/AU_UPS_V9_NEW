@@ -12,7 +12,7 @@
 Một lần đo hợp lệ (xem Document/phan_tich_binh_yeu.md mục 3):
   - Đang chạy bằng bình: state XA (1) hoặc TU_XA (7); log relay_watch thì thêm điều kiện relay nhả.
   - Trước khi motor chạy: dòng < 0,5 A liên tục >= 1 s  -> Vtruoc = Vbat trung bình 1 s đó.
-  - Motor chạy: dòng vượt 1,5 A. Bỏ 0,5 s đầu (dòng khởi động), lấy 0,5–2 s tiếp theo,
+  - Motor chạy: dòng vượt 0,5 A (khung đầu có thể chưa đủ 1,5 A). Bỏ 0,5 s đầu (dòng khởi động), lấy 0,5–2 s tiếp theo,
     dòng phải ổn định (lệch chuẩn / trung bình < 10 %) và luôn > 1,5 A -> Vtai, Iac.
   - R* = (Vtruoc − Vtai) / (K × Iac), K = Idc / Iac giả định 9,5 (230 V × PF 0,87 / 24 V / hiệu suất 0,88).
     K chỉ làm R* ra đơn vị mΩ cho dễ đọc. So sánh giữa các lần đo trên cùng máy thì K triệt tiêu.
@@ -66,7 +66,9 @@ def analyse(fn):
         cur, prev = rows[k], rows[k - 1]
         if cur is None or prev is None or not cur[3]:
             continue
-        if not (prev[1] < IDLE_RMS and cur[1] >= RUN_RMS):
+        # khung đầu có thể chỉ chứa một phần lần khởi động (0,5–1,5 A): bắt từ khi vượt 0,5 A,
+        # điều kiện > 1,5 A xét ở cửa sổ đo
+        if not (prev[1] < IDLE_RMS and cur[1] >= IDLE_RMS):
             continue
         pre = rows[k - PRE_N:k]
         if any(p is None or not p[3] or p[1] >= IDLE_RMS for p in pre):
