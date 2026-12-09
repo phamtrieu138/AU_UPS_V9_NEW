@@ -254,15 +254,24 @@ Cặp AQ số 2 là cặp anh đã biết là kém, đã nạp đầy trước k
 - 14:51:02 và 14:51:18 cho motor cửa chạy: **Vbat sập xuống 17,5 V trong khoảng 1 s**, UPS cắt với `errCode = 0x03` (bảo vệ AQ yếu, Vbat < `vbatMIN`). Không kéo nổi cửa nên không có số R\* với motor.
 - Sau đó chạy bóng đèn 100 W (Iac 0,43 A, PF khoảng 1) 3 lần, mỗi lần 7–10 s.
 
-**R\* với bóng 100 W** (`rint_calc.py --idle 0.2 --run 0.3 --k 10.9`, K = 230 / 24 / 0,88 cho tải trở):
+**R\* với tải bóng đèn** (`rint_calc.py --idle 0.2 --run 0.3 --k 10.9`, K = 230 / 24 / 0,88 cho tải trở). Từ 15:01 anh bật 2 rồi 3 bóng:
 
-| Giờ | Nghỉ trước đó | Vtruoc | Vtai | Iac | R\* (mΩ) |
-|---|---|---|---|---|---|
-| 14:51:36 | khoảng 8 s (vừa sập motor) | 23,43 | 22,23 | 0,43 | 255 |
-| 14:54:33 | 2,8 phút | 23,63 | 22,36 | 0,43 | 270 |
-| 14:57:08 | 2,5 phút | 23,63 | 22,31 | 0,43 | 280 |
+| Giờ | Tải | Nghỉ trước đó | Vtruoc | Vtai | Iac | Vmin | R\* (mΩ) |
+|---|---|---|---|---|---|---|---|
+| 14:51:36 | 100 W | khoảng 8 s (vừa sập motor) | 23,43 | 22,23 | 0,43 | | 255 |
+| 14:54:33 | 100 W | 2,8 phút | 23,63 | 22,36 | 0,43 | 21,89 | 270 |
+| 14:57:08 | 100 W | 2,5 phút | 23,63 | 22,31 | 0,43 | 21,76 | 280 |
+| 14:59:41 | 100 W | 2,4 phút | 23,63 | 22,30 | 0,43 | 21,78 | 284 |
+| 15:01:15 | 200 W | 1,4 phút | 23,63 | 21,23 | 0,84 | 20,55 | 263 |
+| 15:03:53 | 300 W | 2,5 phút | 23,63 | 20,16 | 1,28 | 19,41 | 250 |
+| 15:05:51 | 300 W | 1,9 phút | 23,58 | 20,07 | 1,27 | 18,85 | 253, **cắt `0x03`** sau 6 s |
 
-**So với cặp số 1:** cặp số 1 có R\* khoảng 80 mΩ (motor, K = 9,5), cặp số 2 khoảng **275 mΩ**, tức **khoảng 3,4 lần**. Kể cả khi K của mỗi loại tải sai ±20 %, tỷ lệ vẫn nằm trong khoảng 2,7–4,3 lần, cao hơn hẳn ngưỡng 1,5.
+- Cùng một tải, R\* lặp lại trong khoảng ±3 % (100 W: 270–284).
+- Tải tăng gấp 3 lần thì R\* chỉ giảm khoảng 10 % (284 → 250). Hợp lý vì độ sụt áp của ắc quy không tỉ lệ thẳng với dòng. Như vậy so giữa tải khác nhau vẫn có nghĩa, sai lệch cỡ 10–20 %.
+- Sau khi tắt tải, Vbat hồi về 23,58 V trong khoảng 60 s ở mọi lần: nghỉ ≥ 60 s là đủ, giống cặp số 1.
+- Cặp số 2 chỉ chịu được khoảng 300 W trong vài giây (Vmin 18,85 V rồi cắt). Motor cửa (khoảng 3,6 A AC) vượt xa mức này.
+
+**So với cặp số 1:** cặp số 1 có R\* khoảng 80 mΩ (motor, K = 9,5), cặp số 2 khoảng **250–284 mΩ**, tức **khoảng 3,1–3,6 lần** (so ở dòng gần nhất: 300 W, 1,28 A, 250 mΩ, khoảng 3,1 lần). Kể cả khi K của mỗi loại tải sai ±20 %, tỷ lệ vẫn nằm trong khoảng 2,7–4,3 lần, cao hơn hẳn ngưỡng 1,5.
 
 **Giới hạn của phép so:**
 - Hai cặp đo với tải khác nhau (motor 3,6 A và đèn 0,43 A). Độ sụt áp của ắc quy không tỉ lệ thẳng với dòng, và K mỗi loại tải là giả định. Nên đo thêm cặp số 1 bằng cùng bóng 100 W để có phép so cùng tải.
@@ -273,4 +282,4 @@ Cặp AQ số 2 là cặp anh đã biết là kém, đã nạp đầy trước k
 
 **Công cụ:** `rint_calc.py` thêm tùy chọn `--idle`, `--run` (ngưỡng dòng, A) và `--k` để tính được cho tải nhỏ.
 
-**Kết luận thử 3 (sơ bộ):** đạt. R\* cặp yếu khoảng 3,4 lần cặp tốt. Cần thêm: cặp số 1 đo bằng bóng 100 W, và vài cặp AQ khác.
+**Kết luận thử 3 (sơ bộ):** đạt. R\* cặp yếu khoảng 3,1–3,6 lần cặp tốt. Cần thêm: cặp số 1 đo bằng bóng 100 W, và vài cặp AQ khác.
