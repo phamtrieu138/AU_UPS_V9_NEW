@@ -283,3 +283,37 @@ Cặp AQ số 2 là cặp anh đã biết là kém, đã nạp đầy trước k
 **Công cụ:** `rint_calc.py` thêm tùy chọn `--idle`, `--run` (ngưỡng dòng, A) và `--k` để tính được cho tải nhỏ.
 
 **Kết luận thử 3 (sơ bộ):** đạt. R\* cặp yếu khoảng 3,1–3,6 lần cặp tốt. Cần thêm: cặp số 1 đo bằng bóng 100 W, và vài cặp AQ khác.
+
+#### Thử 3, cặp AQ số 3 (2026-12-09 chiều)
+
+Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang nạp (`chargeState` = 1, Vbat 28,76 V, giống cặp số 1 lúc 08:22). 15:09:25 rút lưới. Đo bóng đèn trước, motor sau.
+
+**Bóng đèn** (`--idle 0.2 --run 0.3 --k 10.9`):
+
+| Tải | R\* (mΩ) | Ghi chú |
+|---|---|---|
+| 100 W | 156 / 137 | ΔV chỉ khoảng 0,6–0,7 V (12–14 count ADC) nên kém chính xác. Không dùng 100 W để so |
+| 300 W | 110 / 108 / 107 | Cặp số 2 ở 300 W: 250 / 253, tức **khoảng 2,3 lần** cặp số 3 |
+
+**Motor** (mặc định, K = 9,5):
+
+| Giờ | Nghỉ trước đó | Vtruoc | Vmin trong lần chạy | R\* (mΩ) |
+|---|---|---|---|---|
+| 15:27:33 | 95 s | 26,11 | 22,98 | 82,0 |
+| 15:29:51 | 128 s | 26,06 | 22,77 | 81,9 |
+| 15:31:38 | 100 s | 25,96 | 22,50 | 84,7 |
+| 15:33:34 | 106 s | 25,81 | 22,38 | 88,2 |
+| 15:35:52 | 131 s | 25,71 | 20,20 (cuối lần chạy 13,8 s) | 90,0 |
+| 15:38:26 | 141 s | 25,62 | 18,78 | 128,0, **cắt `0x03`** |
+
+**Nhận xét:**
+- **R\* motor lúc đầu phiên (82 mΩ) gần bằng cặp số 1 (80 mΩ).** Nếu chỉ đo vài lần đầu khi mất điện thì R\* không phân biệt được cặp số 3 với cặp tốt.
+- Nhưng cặp số 3 **hết rất nhanh:** sau 6 lần motor (khoảng 60 s) cộng 3 lần 300 W và khoảng 30 phút không tải, tổng xả ước khoảng 1–1,5 Ah (ước lượng thô), máy đã cắt `0x03` khi **Vtruoc vẫn còn 25,62 V**. Cặp số 1 xả khoảng 3,4 Ah, Vtruoc xuống 24,5 V mà R\* mới 88, không cắt.
+- R\* của cặp số 3 tăng nhanh theo lượng xả: 82 → 90 trong khoảng 0,5 Ah, rồi nhảy lên 128 trong một lần. Cặp số 1 giữ ở 80 suốt khoảng 1,5 Ah đầu.
+- Áp tụt đột ngột khi Vtruoc còn cao giống kiểu **một trong hai bình 12 V của cặp đã cạn trước** (cặp nối tiếp mất cân bằng), trong khi tổng áp vẫn trông bình thường. Cần đo riêng từng bình 12 V để xác nhận.
+
+**Hệ quả cho phương án:**
+- R\* đo lúc bình đầy bắt được bình hỏng nặng (cặp số 2, khoảng 3 lần) nhưng **không bắt được bình mất dung lượng** (cặp số 3).
+- Thêm hai dấu hiệu, cả hai đều đo được bằng phần cứng hiện có:
+  1. **Cắt `0x03` khi Vtruoc vẫn ≥ khoảng 25 V:** bình chắc chắn yếu, không cần số gốc. Firmware đã có sẵn sự kiện này, chỉ cần ghi lại Vbat trước đó và đặt cờ.
+  2. **Độ dốc R\* theo lượng xả trong cùng một lần mất điện:** bình tốt gần như phẳng, cặp số 3 tăng khoảng 10 % sau khoảng 0,5 Ah. Cần đếm Ah gần đúng (dòng AC × K × thời gian).
