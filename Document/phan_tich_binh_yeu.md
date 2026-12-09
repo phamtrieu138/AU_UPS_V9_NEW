@@ -234,7 +234,7 @@ Log `tools/logs/relay_20261209_082229.csv` (firmware `develop` 64f3c8b + `TEST_R
 
 **Thử 1, độ lặp:**
 - Khi bình chưa xả nhiều (Vtruoc ≥ 25,5 V, 8 lần từ 2 phút tới 28 phút): R\* = 79,8–82,0 mΩ, tức **±1,5 %**. Đạt xa so với tiêu chí ±10 %.
-- Xả sâu hơn thì R\* tăng dần: 84–88 mΩ khi Vtruoc 25,4 → 24,5 V, **+10 %** sau khoảng 3,5 Ah (ước lượng: 10 lần × 29 s × khoảng 35 A DC + Thử 2 + tải chờ inverter). Đúng như dự đoán ở mục 3.3 (SOC thấp thì R tăng). Một phần có thể do nghỉ 60 s chưa hồi đủ áp: dữ liệu này chưa tách được hai nguyên nhân.
+- Xả sâu hơn thì R\* tăng dần: 84–88 mΩ khi Vtruoc 25,4 → 24,5 V, **+10 %** sau khi xả cỡ 3–4 Ah. Đây là ước lượng thô, không phải coulomb counting: cộng dồn dòng AC × K = 9,5 (giả định, chưa đo) được 3,35 Ah phần motor, chưa tính dòng không tải của inverter (CT đọc khoảng 0). Muốn số thật thì kẹp ampe kìm DC một lần để lấy K và dòng không tải. Đúng như dự đoán ở mục 3.3 (SOC thấp thì R tăng). Một phần có thể do nghỉ 60 s chưa hồi đủ áp: dữ liệu này chưa tách được hai nguyên nhân.
 - Quy tắc tạm: chỉ nhận lần đo khi **Vtruoc ≥ 25,5 V** (hoặc đếm Ah đã xả), và **nghỉ ≥ 60 s** trước lần chạy.
 - Chiều cửa (anh ghi tay: 7 lần đầu lên, sau đó xuống xuống lên lên xuống xuống lên lên): **không thấy R\* chênh theo chiều**. Hai cặp xuống (80,2 / 80,0 và 83,3 / 84,1) nằm đúng xu hướng chung của các lần lên đứng trước và sau; bước tăng 80 → 84,6 rơi vào một lần lên. Iac chiều xuống nhỉnh hơn khoảng 1–2 % (3,67 / 3,67 / 3,73 / 3,76 so với 3,64 / 3,64 / 3,72 / 3,74), nhưng phép chia cho Iac đã bù. Kết luận: không cần tách số gốc theo chiều, ít nhất với cửa này.
 
