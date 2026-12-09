@@ -312,6 +312,8 @@ Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang n�
 - R\* của cặp số 3 tăng nhanh theo lượng xả: 82 → 90 trong khoảng 0,5 Ah, rồi nhảy lên 128 trong một lần. Cặp số 1 giữ ở 80 suốt khoảng 1,5 Ah đầu.
 - Áp tụt đột ngột khi Vtruoc còn cao giống kiểu **một trong hai bình 12 V của cặp đã cạn trước** (cặp nối tiếp mất cân bằng), trong khi tổng áp vẫn trông bình thường. Cần đo riêng từng bình 12 V để xác nhận.
 
+**Lưu ý về Ah (anh nhắc, 2026-12-09):** dung lượng AQ phụ thuộc rất nhiều vào dòng xả (Peukert). 9–12 Ah ghi trên bình là ở C20 (khoảng 0,5 A), còn motor kéo khoảng 35 A DC (khoảng 3–4C), và máy cắt theo áp dưới tải nên chạm ngưỡng sớm. Vì vậy **không quy Ah đếm được ra % dung lượng danh định**. Chỉ so giữa các cặp ở cùng kiểu tải: motor, cặp số 1 khoảng 3,35 Ah không cắt, cặp số 3 khoảng 0,59 Ah đã cắt, chênh ít nhất khoảng 4,5 lần. Với khách, đại lượng có ý nghĩa là số lần kéo được cửa, tức Ah ở dòng motor, chứ không phải dung lượng C20.
+
 **Hệ quả cho phương án:**
 - R\* đo lúc bình đầy bắt được bình hỏng nặng (cặp số 2, khoảng 3 lần) nhưng **không bắt được bình mất dung lượng** (cặp số 3).
 - Thêm hai dấu hiệu, cả hai đều đo được bằng phần cứng hiện có:
