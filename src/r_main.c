@@ -866,10 +866,14 @@ void main(void)
 					timeOut10ms = 9;
 				} else
 					--timeOut10ms;
+#if D_TYPE != 0
 				if ((D_TYPE == 0) || (varCntTest > 350)|| (timeOfChargeState == 0))
 					ledUpdate(sysCom.ledState, sysDis.errCode);
 				else
 					LED_D_UPDATE(SOC, sysCom.ledState);
+#else
+				ledUpdate(sysCom.ledState, sysDis.errCode);
+#endif
 				if ((sysCom.state == SYS_DIS)
 						|| (sysCom.state == SYS_DIS_ERR)) {
 					if (sysDis.pushButton == 0)

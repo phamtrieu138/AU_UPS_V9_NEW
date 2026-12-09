@@ -261,6 +261,7 @@ void ledUpdate(led_t state, uint8_t errCode) {
 		break;
 	}
 }
+#if D_TYPE != 0	/* ban D (bao muc AQ bang LED D): D_TYPE = 0 thi khong build, tiet kiem ROM */
 void LED_D_UPDATE(unsigned char stateOfCharge, led_t ledState1) {
     unsigned char i = 0;
     static unsigned char j = 0;
@@ -393,6 +394,7 @@ void LED_D_UPDATE(unsigned char stateOfCharge, led_t ledState1) {
     if (data & 0x04) D2 = 1;
     else D2 = 0;
 }
+#endif
 void PPcontrol(boolean flag) {
 	if (flag)
 		SD_PP = 1;
