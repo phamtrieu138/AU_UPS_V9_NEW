@@ -3,6 +3,10 @@
 
     python rint_calc.py logs/relay_20261208_154717.csv [file khác ...]
     python rint_calc.py logs/*.csv --csv ketqua.csv
+    python rint_calc.py logs/x.csv --idle 0.2 --run 0.3 --k 10.9     (tải nhỏ, ví dụ bóng đèn 100 W)
+
+Tùy chọn: --idle A (mặc định 0,5: dưới mức này là đứng yên), --run A (mặc định 1,5: tải đang chạy),
+--k (mặc định 9,5 cho motor; tải trở PF 1 dùng khoảng 10,9 = 230 / 24 / 0,88).
 
 Đọc được 2 loại log (tự nhận theo dòng tiêu đề):
   - relay_watch.py (firmware TEST_RELAY): pc_time,seq,rms,state,sub,bits,...,vbat,...
@@ -106,7 +110,19 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")     # console Windows (cp1252)
     except Exception:
         pass
+    global IDLE_RMS, RUN_RMS, K_DC_AC
     args = [a for a in sys.argv[1:]]
+    for opt in ("--idle", "--run", "--k"):
+        if opt in args:
+            p = args.index(opt)
+            val = float(args[p + 1])
+            del args[p:p + 2]
+            if opt == "--idle":
+                IDLE_RMS = round(val * 100)
+            elif opt == "--run":
+                RUN_RMS = round(val * 100)
+            else:
+                K_DC_AC = val
     out_csv = None
     if "--csv" in args:
         p = args.index("--csv")
