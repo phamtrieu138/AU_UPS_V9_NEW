@@ -370,11 +370,13 @@ Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang n�
 | 43–44 | Ah đã xả: Σ dòng AC × thời gian, đơn vị A·s AC (PC nhân K) | Cộng mỗi cửa sổ 20 ms trên bình, ghi khi đóng phiên | 2, 3, 5 |
 | 45 | Số lần motor chạy (dòng vượt 1,5 A) | Mỗi lần chạy | Biết phiên có dùng cửa |
 | 46 | Vbat cuối phiên (mã 1 byte `logVbCode`) | Khi đóng phiên | 2 |
-| 47–51 | Lần chạy đầu sau ≥ 2 phút trên bình: Vtruoc, Vtai (mã 1 byte), Iac (0,02 A), nghỉ trước đó (s, tối đa 254), phút trong phiên | Lần chạy đầu thỏa điều kiện | 1 |
+| 47–51 | Lần chạy đầu sau ≥ 2 phút trên bình: Vtruoc, Vtai (mã 1 byte), Iac (0,02 A), nghỉ trước đó (đơn vị 256 cửa sổ = 5,12 s, tối đa khoảng 22 phút), phút trong phiên | Lần chạy đầu thỏa điều kiện | 1 |
 | 52–58 | Lần chạy cuối: 5 byte như trên + Ah lúc đó (2 byte) | Ghi đè mỗi lần chạy | 3, 4, 5 |
 | 59–61 | Dự phòng | | |
 
 - Vtruoc = `Vbat_data.RMS` (đã lọc) lúc dòng vượt 0,5 A. Vtai, Iac = giá trị lúc 1,5 s sau khi bắt đầu chạy. Lần chạy ngắn hơn 1,5 s thì không ghi.
 - R\*, điều kiện hợp lệ (nghỉ ≥ 60 s, ≥ 2 phút trên bình) đều tính trên PC (`ups_log.py`).
 - Giới hạn: vòng 48 bản ghi dùng chung nên chỉ giữ các phiên gần nhất. K và hệ số CT khác nhau giữa các máy nên chỉ so trên cùng một máy.
+- Đếm theo cửa sổ RMS 20 ms (`logCycIdx`), không theo vòng main. "Phút trong phiên" lấy theo `bootMin` có sẵn (đếm vòng main) nên có thể lệch so với phút thật.
+- ROM: phần ghi tốn khoảng 370 byte (-Olite). Để vừa, bỏ build `LED_D_UPDATE` / `ledDmoi` khi `D_TYPE` = 0 (khoảng 456 byte, cách gỡ đã nêu ở mục 7). Bản thường còn trống khoảng 385 byte, bản `TEST_RELAY` khoảng 178 byte.
 - Kiểm chứng: build `TEST_RELAY`, chạy motor vài lần và một lần cắt, so các trường dump `F1` với số tính từ `relay_watch` cùng lần chạy.
