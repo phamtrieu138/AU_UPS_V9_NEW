@@ -205,9 +205,9 @@ python tools/rint_calc.py tools/logs/relay_*.csv [--csv ketqua.csv]
 
 ### 9.3. Kết quả
 
-#### Thử 1 + 2, bình tốt (2026-12-09)
+#### Thử 1 + 2, cặp AQ số 1, bình tốt (2026-12-09 sáng)
 
-Log `tools/logs/relay_20261209_082229.csv` (firmware `develop` 64f3c8b + `TEST_RELAY`). Bình đã float hơn 12 h, rút ra vài phút để nạp code, cắm lại float khoảng 6,5 phút rồi rút lưới thật. Chạy bằng bình khoảng 37 phút. Thử 2: mỗi lần cửa chạy khoảng 9–10 s. Thử 1: 10 lần, mỗi lần khoảng 29 s, cách nhau 90 s (nghỉ 60 s).
+**Cặp AQ số 1.** Log `tools/logs/relay_20261209_082229.csv` (firmware `develop` 64f3c8b + `TEST_RELAY`). Bình đã float hơn 12 h, rút ra vài phút để nạp code, cắm lại float khoảng 6,5 phút rồi rút lưới thật. Chạy bằng bình khoảng 37 phút. Thử 2: mỗi lần cửa chạy khoảng 9–10 s. Thử 1: 10 lần, mỗi lần khoảng 29 s, cách nhau 90 s (nghỉ 60 s).
 
 | Đã chạy bằng bình | Chiều | Nghỉ trước đó | Vtruoc | Iac | R\* (mΩ) | Ghi chú |
 |---|---|---|---|---|---|---|
