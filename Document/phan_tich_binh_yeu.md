@@ -234,7 +234,7 @@ python tools/rint_calc.py tools/logs/relay_*.csv [--csv ketqua.csv]
 
 **Thử 1, độ lặp:**
 - Khi bình chưa xả nhiều (Vtruoc ≥ 25,5 V, 8 lần từ 2 phút tới 28 phút): R\* = 79,8–82,0 mΩ, tức **±1,5 %**. Đạt xa so với tiêu chí ±10 %.
-- Xả sâu hơn thì R\* tăng dần: 84–88 mΩ khi Vtruoc 25,4 → 24,5 V, **+10 %** sau khi xả cỡ 3–4 Ah. Đây là ước lượng thô, không phải coulomb counting: cộng dồn dòng AC × K = 9,5 (giả định, chưa đo) được 3,35 Ah phần motor, chưa tính dòng không tải của inverter (CT đọc khoảng 0). Muốn số thật thì kẹp ampe kìm DC một lần để lấy K và dòng không tải. Đúng như dự đoán ở mục 3.3 (SOC thấp thì R tăng). Một phần có thể do nghỉ 60 s chưa hồi đủ áp: dữ liệu này chưa tách được hai nguyên nhân.
+- Xả sâu hơn thì R\* tăng dần: 84–88 mΩ khi Vtruoc 25,4 → 24,5 V, **+10 %** sau khi xả cỡ 3–4 Ah. Đây là ước lượng thô, không phải coulomb counting: cộng dồn dòng AC × K = 9,5 (giả định, chưa đo) được 3,35 Ah phần motor, cộng thêm không tải 60 mA (anh đo, 2026-12-09) × 41 phút khoảng 0,04 Ah, không đáng kể. Phần chưa chắc còn lại là K. Đúng như dự đoán ở mục 3.3 (SOC thấp thì R tăng). Một phần có thể do nghỉ 60 s chưa hồi đủ áp: dữ liệu này chưa tách được hai nguyên nhân.
 - Quy tắc tạm: chỉ nhận lần đo khi **Vtruoc ≥ 25,5 V** (hoặc đếm Ah đã xả), và **nghỉ ≥ 60 s** trước lần chạy.
 - Chiều cửa (anh ghi tay: 7 lần đầu lên, sau đó xuống xuống lên lên xuống xuống lên lên): **không thấy R\* chênh theo chiều**. Hai cặp xuống (80,2 / 80,0 và 83,3 / 84,1) nằm đúng xu hướng chung của các lần lên đứng trước và sau; bước tăng 80 → 84,6 rơi vào một lần lên. Iac chiều xuống nhỉnh hơn khoảng 1–2 % (3,67 / 3,67 / 3,73 / 3,76 so với 3,64 / 3,64 / 3,72 / 3,74), nhưng phép chia cho Iac đã bù. Kết luận: không cần tách số gốc theo chiều, ít nhất với cửa này.
 
@@ -308,7 +308,7 @@ Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang n�
 
 **Nhận xét:**
 - **R\* motor lúc đầu phiên (82 mΩ) gần bằng cặp số 1 (80 mΩ).** Nếu chỉ đo vài lần đầu khi mất điện thì R\* không phân biệt được cặp số 3 với cặp tốt.
-- Nhưng cặp số 3 **hết rất nhanh:** sau 6 lần motor (khoảng 60 s) cộng 3 lần 300 W và khoảng 30 phút không tải, tổng xả ước khoảng 1–1,5 Ah (ước lượng thô), máy đã cắt `0x03` khi **Vtruoc vẫn còn 25,62 V**. Cặp số 1 xả khoảng 3,4 Ah, Vtruoc xuống 24,5 V mà R\* mới 88, không cắt.
+- Nhưng cặp số 3 **hết rất nhanh:** tổng xả chỉ khoảng **0,75 Ah** (cộng từ log: motor 61 s khoảng 0,59 Ah, 300 W 29 s khoảng 0,11 Ah, 100 W 27 s khoảng 0,03 Ah, không tải 31,5 phút × 60 mA khoảng 0,03 Ah; K giả định), máy đã cắt `0x03` khi **Vtruoc vẫn còn 25,62 V**. Cặp số 1 xả khoảng 3,4 Ah, Vtruoc xuống 24,5 V mà R\* mới 88, không cắt.
 - R\* của cặp số 3 tăng nhanh theo lượng xả: 82 → 90 trong khoảng 0,5 Ah, rồi nhảy lên 128 trong một lần. Cặp số 1 giữ ở 80 suốt khoảng 1,5 Ah đầu.
 - Áp tụt đột ngột khi Vtruoc còn cao giống kiểu **một trong hai bình 12 V của cặp đã cạn trước** (cặp nối tiếp mất cân bằng), trong khi tổng áp vẫn trông bình thường. Cần đo riêng từng bình 12 V để xác nhận.
 
@@ -316,4 +316,4 @@ Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang n�
 - R\* đo lúc bình đầy bắt được bình hỏng nặng (cặp số 2, khoảng 3 lần) nhưng **không bắt được bình mất dung lượng** (cặp số 3).
 - Thêm hai dấu hiệu, cả hai đều đo được bằng phần cứng hiện có:
   1. **Cắt `0x03` khi Vtruoc vẫn ≥ khoảng 25 V:** bình chắc chắn yếu, không cần số gốc. Firmware đã có sẵn sự kiện này, chỉ cần ghi lại Vbat trước đó và đặt cờ.
-  2. **Độ dốc R\* theo lượng xả trong cùng một lần mất điện:** bình tốt gần như phẳng, cặp số 3 tăng khoảng 10 % sau khoảng 0,5 Ah. Cần đếm Ah gần đúng (dòng AC × K × thời gian).
+  2. **Độ dốc R\* theo lượng xả trong cùng một lần mất điện:** bình tốt gần như phẳng, cặp số 3 tăng khoảng 10 % sau khoảng 0,5 Ah. Dòng không tải chỉ khoảng 60 mA nên Ah xả gần như chỉ là phần có tải, đếm được từ dòng AC. Cần đếm Ah gần đúng (dòng AC × K × thời gian).
