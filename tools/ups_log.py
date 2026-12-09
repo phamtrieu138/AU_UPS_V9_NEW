@@ -34,6 +34,7 @@ LOST_VBAT = 1500        # Vbat < 15V khi gần như không có dòng → không 
 LOST_RMS = 50           # 0,50A
 LOST_HV = 100           # HV còn >= 100V (tụ giữ) → không phải PP chập (PP chập thì HV về ~0)
 VB_PWM_OK = 21.0        # Vbat 150 ms sau khi bật PP còn >= 21V → nguồn bình còn tốt
+K_DC_AC = 9.5           # dòng DC bình / dòng AC ra khi motor chạy (giả định, Document/phan_tich_binh_yeu.md mục 3)
 
 # nhóm chẩn đoán (tóm tắt ở đầu báo cáo)
 CAT = {
@@ -193,6 +194,34 @@ def ev_short(r, H, ctx):
     return o
 
 
+def run_txt(b, label):
+    """Một lần motor chạy (5 byte): Vtruoc, Vtai, Iac/0,02A, nghỉ (x5,12 s), phút trong phiên."""
+    if b[0] == 0xFF:
+        return "%s: --" % label
+    vpre, vload, iac = 18 + b[0] * 0.05, 18 + b[1] * 0.05, b[2] * 0.02
+    rs = "%.0f mΩ" % ((vpre - vload) * 1000 / (K_DC_AC * iac)) if iac > 0 else "--"
+    rest = b[3] * 5.12
+    return "%s: phút %d, nghỉ trước %s%.0f s, Vtruoc %.2fV, Vtai %.2fV, Iac %.2fA → R* %s%s" % (
+        label, b[4], "≥" if b[3] == 255 else "", rest, vpre, vload, iac, rs, "" if rest >= 60 else " (nghỉ < 60 s, R* thấp giả)")
+
+
+def batt_lines(r, reason):
+    """Số liệu bình (byte 43-58, Document/phan_tich_binh_yeu.md mục 11). Bản FW cũ: toàn 0xFF."""
+    if reason in (0xFD, 0xFF) and r[47] == 0xFF:
+        return []
+    if r[43] == 0xFF and r[44] == 0xFF and r[45] == 0xFF and r[47] == 0xFF:
+        return []                      # firmware chưa ghi số liệu bình
+    o = []
+    if reason not in (0xFD, 0xFF):
+        a_s = u16(r, 43)
+        o.append("Bình: đã xả %d A·s AC ≈ %.2f Ah DC (K=%.1f), motor chạy %d lần, Vbat cuối phiên (tải nhỏ) %s" % (
+            a_s, a_s * K_DC_AC / 3600, K_DC_AC, r[45], vb(r[46])))
+    o.append(run_txt(r[47:52], "  lần chạy đầu (≥ 2 phút)"))
+    if reason not in (0xFD, 0xFF) and r[52] != 0xFF:
+        o.append(run_txt(r[52:57], "  lần chạy cuối") + ", lúc đã xả %.2f Ah" % (u16(r, 57) * K_DC_AC / 3600))
+    return o
+
+
 def ev_session(r, H, ctx):
     mil = [r[13 + i] for i in range(6)]
     o = ["Loại %s, Vbat lúc bắt đầu %s, nhiệt độ %s" % (STATE.get(r[8], r[8]), v10(u16(r, 9)),
@@ -212,6 +241,7 @@ def ev_session(r, H, ctx):
         o.append("Vbat thấp nhất %s, HV thấp nhất khi có tải %s, HV cao nhất %s, RMS lớn nhất %s, ngắn mạch tự phục hồi %d" % (
             none16(u16(r, 34), v10), none16(u16(r, 36), lambda v: "%dV" % v),
             none16(u16(r, 38), lambda v: "%dV" % v if v else "--"), none16(u16(r, 40), lambda v: "%.2fA" % (v / 100)), r[42]))
+    o += batt_lines(r, reason)
     lost = ctx.get("lost")
     if lost:
         H.append(lost_hint(ctx))

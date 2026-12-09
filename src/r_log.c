@@ -88,6 +88,14 @@ uint8_t disRsCnt, disRsCntN;
 #define SE_HVMAX	38
 #define SE_RMSMAX	40
 #define SE_NREC		42
+/* so lieu binh (Document/phan_tich_binh_yeu.md muc 11): chi ghi so tho, R* tinh tren PC */
+#define SE_AS		43		/* 16 bit: tong dong AC x thoi gian, A.s AC */
+#define SE_NRUN		45		/* so lan motor chay (dong > 1.5A luc 1.5s) */
+#define SE_VEND		46		/* ma Vbat luc dong nho cuoi phien */
+#define SE_RUN1		47		/* lan chay dau sau >= 2 phut: Vtruoc, Vtai, Iac/0.02A, nghi (x5.1s), phut trong phien */
+#define SE_RUNL		52		/* lan chay cuoi: 5 byte nhu tren + A.s luc do (16 bit) */
+#define RUN_CAP_W	75		/* chup Vtai / Iac sau 75 cua so 20ms (1.5s) */
+#define RUN_MIN_RMS	150		/* luc chup dong > 1.5A moi tinh la motor chay */
 #define MIL_N		6
 /* offset ban ghi bo dem (RAM giu dung dinh dang flash) */
 #define C_SEQ		1
@@ -161,6 +169,9 @@ static uint16_t burstMs = 0, burstCut0 = 0, lastShortMin = 0;
 /* phien xa */
 static uint8_t sessOpen = 0, sessErr = 0, adReason = 0, adPending = 0, sessNrec;
 static uint16_t sessMs = 0, sessMin0, sessVbMin, sessHvMin, sessHvMax, sessRmsMax;
+/* so lieu binh trong phien, dem theo cua so RMS 20ms (logCycIdx). Lan cuoi / tong giu RAM, chep luc dong phien */
+static uint8_t bCyc, bN, bVend, bRunW, bVpre, bLast[7];
+static uint16_t bAcc, bAs, bIdleW;
 /* phien xa chet dot ngot phat hien luc khoi dong */
 static uint8_t deadPos = 0xFF;
 
@@ -657,9 +668,13 @@ static void __near faultEvent(uint8_t code, uint8_t mode, uint8_t cOff) {
 }
 
 /* ================================================================== phien xa */
+static uint8_t __near vbNow(void) {
+	return logVbCode(Vbat_data.RMS);
+}
 static void __near sessTask(uint8_t st, uint8_t on) {
 	uint8_t *p = sl[S_SESS].img;
 	uint8_t i, t;
+	uint16_t r;
 	if (!sessOpen) {
 		if (!on || !isDis(st) || (sl[S_SESS].st != 0))
 			return;
@@ -677,6 +692,14 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 		sessHvMin = 0xFFFF;
 		sessHvMax = 0;
 		sessRmsMax = 0;
+		bCyc = logCycIdx;
+		bN = 0;
+		bVend = 0xFF;
+		bIdleW = 0;
+		bRunW = 0;
+		bAcc = 0;
+		bAs = 0;
+		memset(bLast, 0xFF, sizeof(bLast));
 		return;
 	}
 	if (sessMs < 65535)
@@ -690,6 +713,10 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 		put16(&p[SE_HVMAX], sessHvMax);
 		put16(&p[SE_RMSMAX], sessRmsMax);
 		p[SE_NREC] = sessNrec;
+		put16(&p[SE_AS], bAs);
+		p[SE_NRUN] = bN;
+		p[SE_VEND] = bVend;
+		memcpy(&p[SE_RUNL], bLast, sizeof(bLast));
 		if (sl[S_SESS].st == 1)
 			closeSlot(S_SESS);
 		sessOpen = 0;
@@ -729,6 +756,41 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 	}
 	if ((ppMs > 200) && (HV_data.RMS > sessHvMax))
 		sessHvMax = HV_data.RMS;
+	/* so lieu binh: moi cua so RMS 20ms */
+	if (logCycIdx == bCyc)
+		return;
+	bCyc = logCycIdx;
+	r = out_curr_data.RMS;
+	bAcc += r;						/* 0.01A x 20ms; 5000 = 1 A.s */
+	if (bAcc >= 5000) {
+		bAcc -= 5000;
+		bAs++;
+	}
+	if (r < RELAY_IDLE_CURR) {
+		if (bRunW) {				/* vua het lan chay: dem nghi lai tu dau */
+			bRunW = 0;
+			bIdleW = 0;
+		}
+		bVend = vbNow();
+		if (bIdleW != 0xFFFF)
+			bIdleW++;
+		return;
+	}
+	if (bRunW == 0)
+		bVpre = vbNow();
+	if (bRunW != 0xFF)
+		bRunW++;
+	if ((bRunW == RUN_CAP_W) && (r > RUN_MIN_RMS)) {
+		bLast[0] = bVpre;
+		bLast[1] = vbNow();
+		bLast[2] = sat8(r >> 1);
+		bLast[3] = (uint8_t) (bIdleW >> 8);	/* nghi, don vi 256 cua so (5.1s) */
+		bLast[4] = sat8((uint16_t) (bootMin - sessMin0));
+		put16(&bLast[5], bAs);
+		bN++;
+		if ((p[SE_RUN1] == 0xFF) && (bLast[4] >= 2))
+			memcpy(&p[SE_RUN1], bLast, 5);
+	}
 }
 
 /* ================================================================== dump / xoa */
