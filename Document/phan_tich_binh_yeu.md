@@ -1,6 +1,8 @@
 # Phân tích: phát hiện bình yếu, tự kiểm PP / cầu H, báo cho khách (UPS V9 C750)
 
-Ngày: 2026-12-08. Trạng thái: **phân tích, chưa code**. Các chỗ cần anh quyết ghi ở mục 8.
+Ngày: 2026-12-08 (cập nhật 2026-12-09: kết quả thử 3 cặp AQ, kết luận). Trạng thái: **dừng tính năng báo bình yếu; chỉ ghi thêm số liệu vào log flash (mục 11)**.
+
+**Kết luận (2026-12-09):** đo được R\* với độ lặp tốt, nhưng mới thử 3 cặp AQ (2 kiểu hỏng), 1 mạch, 1 cửa mà đã cần 2–3 chỉ số chưa kiểm, phụ thuộc khách có dùng cửa đúng lúc. Thực tế (nhiều mạch, cửa, hãng bình, nhiệt độ) khác xa hơn, nên **độ tin cậy không đủ để báo cho khách**. Không làm báo / cờ / bíp trong bản này. Chỉ ghi số thô vào bản ghi phiên xả của log flash để thu dữ liệu hiện trường (mục 11). Phần cứng bản sau: đề xuất tải giả có khóa (mục 10).
 
 **Đã chốt (2026-12-08):**
 - **Chỉ dùng nội trở R\*** (mục 3) đo khi motor cửa chạy bằng bình. Bỏ chỉ số độ tụt áp ở tải chờ (mục 4.1).
@@ -170,7 +172,7 @@ Còn lại (sau khi có kết quả mục 9):
 4. License CC-RL: có mua / gia hạn được không? Quyết định cách gỡ ROM (mục 7).
 5. Phần cứng bản sau: có thêm đo áp AC đầu ra được không? Đây là cách chắc chắn nhất để kiểm inverter.
 
-## 9. Thử nghiệm kiểm chứng R\* (đang làm)
+## 9. Thử nghiệm kiểm chứng R\* (đã làm 2026-12-09)
 
 **Thứ tự đã thống nhất (2026-12-08):** thử phương án đo trước. Chỉ khi R\* phân biệt được bình tốt và bình yếu mới tính tiếp tự xả (24 h hay 12 h), báo khách, lưu data flash. Nếu không đạt thì dừng phương án, khỏi làm các phần kia.
 
@@ -205,4 +207,174 @@ python tools/rint_calc.py tools/logs/relay_*.csv [--csv ketqua.csv]
 
 ### 9.3. Kết quả
 
-(chưa có)
+#### Thử 1 + 2, cặp AQ số 1, bình tốt (2026-12-09 sáng)
+
+**Cặp AQ số 1.** Log `tools/logs/relay_20261209_082229.csv` (firmware `develop` 64f3c8b + `TEST_RELAY`). Bình đã float hơn 12 h, rút ra vài phút để nạp code, cắm lại float khoảng 6,5 phút rồi rút lưới thật. Chạy bằng bình khoảng 37 phút. Thử 2: mỗi lần cửa chạy khoảng 9–10 s. Thử 1: 10 lần, mỗi lần khoảng 29 s, cách nhau 90 s (nghỉ 60 s).
+
+| Đã chạy bằng bình | Chiều | Nghỉ trước đó | Vtruoc | Iac | R\* (mΩ) | Ghi chú |
+|---|---|---|---|---|---|---|
+| 8 s | Lên | 6 s | 26,82 | 3,61 | 96,3 | Áp bề mặt sau float |
+| 2,2 phút | Lên | 112 s | 26,21 | 3,62 | 80,0 | Thử 2 |
+| 5,1 phút | Lên | 171 s | 26,26 | 3,60 | 80,2 | Thử 2 |
+| 10,6 phút | Lên | 316 s | 26,21 | 3,60 | 82,0 | Thử 2 |
+| 21,3 phút | Lên | 634 s | 26,20 | 3,60 | 80,9 | Thử 2 |
+| 23,4 phút | Lên | 115 s | 26,11 | 3,61 | 80,1 | Thử 1, lần 1 |
+| 24,9 phút | Lên | 61 s | 25,86 | 3,64 | 79,8 | |
+| 26,4 phút | Xuống | 60 s | 25,67 | 3,67 | 80,2 | |
+| 27,9 phút | Xuống | 61 s | 25,52 | 3,67 | 80,0 | |
+| 29,4 phút | Lên | 61 s | 25,37 | 3,64 | 84,6 | |
+| 30,9 phút | Lên | 61 s | 25,22 | 3,64 | 83,7 | |
+| 32,4 phút | Xuống | 60 s | 25,02 | 3,73 | 83,3 | |
+| 33,9 phút | Xuống | 61 s | 24,87 | 3,76 | 84,1 | |
+| 35,4 phút | Lên | 60 s | 24,72 | 3,72 | 86,7 | |
+| 36,9 phút | Lên | 60 s | 24,54 | 3,74 | 88,2 | |
+
+**Thử 2, áp bề mặt:**
+- Lần chạy ngay khi rời float cao giả +20 %.
+- Từ mốc 2 phút trở đi R\* đã ổn định. Không có mốc 30 s / 1 phút nên chưa biết chính xác điểm chuyển.
+- Quy tắc tạm: **bỏ 2 phút đầu** sau khi rời float (thay cho 10 phút ở mục 3.2). Mất điện ngắn trên 2 phút có cửa chạy là đo được.
+
+**Thử 1, độ lặp:**
+- Khi bình chưa xả nhiều (Vtruoc ≥ 25,5 V, 8 lần từ 2 phút tới 28 phút): R\* = 79,8–82,0 mΩ, tức **±1,5 %**. Đạt xa so với tiêu chí ±10 %.
+- Xả sâu hơn thì R\* tăng dần: 84–88 mΩ khi Vtruoc 25,4 → 24,5 V, **+10 %** sau khi xả cỡ 3–4 Ah. Đây là ước lượng thô, không phải coulomb counting: cộng dồn dòng AC × K = 9,5 (giả định, chưa đo) được 3,35 Ah phần motor, cộng thêm không tải 60 mA (anh đo, 2026-12-09) × 41 phút khoảng 0,04 Ah, không đáng kể. Phần chưa chắc còn lại là K. Đúng như dự đoán ở mục 3.3 (SOC thấp thì R tăng). Một phần có thể do nghỉ 60 s chưa hồi đủ áp: dữ liệu này chưa tách được hai nguyên nhân.
+- Quy tắc tạm: chỉ nhận lần đo khi **Vtruoc ≥ 25,5 V** (hoặc đếm Ah đã xả), và **nghỉ ≥ 60 s** trước lần chạy.
+- Chiều cửa (anh ghi tay: 7 lần đầu lên, sau đó xuống xuống lên lên xuống xuống lên lên): **không thấy R\* chênh theo chiều**. Hai cặp xuống (80,2 / 80,0 và 83,3 / 84,1) nằm đúng xu hướng chung của các lần lên đứng trước và sau; bước tăng 80 → 84,6 rơi vào một lần lên. Iac chiều xuống nhỉnh hơn khoảng 1–2 % (3,67 / 3,67 / 3,73 / 3,76 so với 3,64 / 3,64 / 3,72 / 3,74), nhưng phép chia cho Iac đã bù. Kết luận: không cần tách số gốc theo chiều, ít nhất với cửa này.
+
+**So với log cũ (2026-12-08, khoảng 67 mΩ):** các lần đo cũ chỉ nghỉ 2–7 s nên Vtruoc chưa hồi, ΔV nhỏ đi và R\* thấp giả. Xác nhận phải có điều kiện thời gian nghỉ.
+
+**Sửa công cụ:** `rint_calc.py` trước đây bỏ sót lần chạy ở mốc 21 phút, vì khung 20 ms đầu chỉ chứa một phần lần khởi động (1,04 A < 1,5 A). Đã sửa: bắt đầu từ khi dòng vượt 0,5 A, điều kiện > 1,5 A chỉ xét trong cửa sổ đo.
+
+**Kết luận thử 1:** đạt. Còn thử 3 (bình yếu) để xem R\* có tăng ≥ 1,5 lần không. Thử 3 phải dùng cùng quy tắc: bỏ 2 phút đầu, Vtruoc ≥ 25,5 V, nghỉ ≥ 60 s.
+
+#### Thử 3, cặp AQ số 2, bình yếu (2026-12-09 chiều)
+
+Cặp AQ số 2 là cặp anh đã biết là kém, đã nạp đầy trước khi lắp. Log: `tools/logs/relay_20261209_082229.csv` (từ 14:39) và `tools/logs/relay_20261209_145426.csv`.
+
+**Diễn biến:**
+- 14:39 lắp cặp số 2, nạp thêm khoảng 4 phút. 14:44 rút lưới, chạy bằng bình.
+- Inverter chạy không tải 7 phút: Vbat tụt 26,8 → 23,8 V. Cặp số 1 sau 20 phút vẫn còn 26,2 V.
+- 14:51:02 và 14:51:18 cho motor cửa chạy: **Vbat sập xuống 17,5 V trong khoảng 1 s**, UPS cắt với `errCode = 0x03` (bảo vệ AQ yếu, Vbat < `vbatMIN`). Không kéo nổi cửa nên không có số R\* với motor.
+- Sau đó chạy bóng đèn 100 W (Iac 0,43 A, PF khoảng 1) 3 lần, mỗi lần 7–10 s.
+
+**R\* với tải bóng đèn** (`rint_calc.py --idle 0.2 --run 0.3 --k 10.9`, K = 230 / 24 / 0,88 cho tải trở). Từ 15:01 anh bật 2 rồi 3 bóng:
+
+| Giờ | Tải | Nghỉ trước đó | Vtruoc | Vtai | Iac | Vmin | R\* (mΩ) |
+|---|---|---|---|---|---|---|---|
+| 14:51:36 | 100 W | khoảng 8 s (vừa sập motor) | 23,43 | 22,23 | 0,43 | | 255 |
+| 14:54:33 | 100 W | 2,8 phút | 23,63 | 22,36 | 0,43 | 21,89 | 270 |
+| 14:57:08 | 100 W | 2,5 phút | 23,63 | 22,31 | 0,43 | 21,76 | 280 |
+| 14:59:41 | 100 W | 2,4 phút | 23,63 | 22,30 | 0,43 | 21,78 | 284 |
+| 15:01:15 | 200 W | 1,4 phút | 23,63 | 21,23 | 0,84 | 20,55 | 263 |
+| 15:03:53 | 300 W | 2,5 phút | 23,63 | 20,16 | 1,28 | 19,41 | 250 |
+| 15:05:51 | 300 W | 1,9 phút | 23,58 | 20,07 | 1,27 | 18,85 | 253, **cắt `0x03`** sau 6 s |
+
+- Cùng một tải, R\* lặp lại trong khoảng ±3 % (100 W: 270–284).
+- Tải tăng gấp 3 lần thì R\* chỉ giảm khoảng 10 % (284 → 250). Hợp lý vì độ sụt áp của ắc quy không tỉ lệ thẳng với dòng. Như vậy so giữa tải khác nhau vẫn có nghĩa, sai lệch cỡ 10–20 %.
+- Sau khi tắt tải, Vbat hồi về 23,58 V trong khoảng 60 s ở mọi lần: nghỉ ≥ 60 s là đủ, giống cặp số 1.
+- Cặp số 2 chỉ chịu được khoảng 300 W trong vài giây (Vmin 18,85 V rồi cắt). Motor cửa (khoảng 3,6 A AC) vượt xa mức này.
+
+**So với cặp số 1:** cặp số 1 có R\* khoảng 80 mΩ (motor, K = 9,5), cặp số 2 khoảng **250–284 mΩ**, tức **khoảng 3,1–3,6 lần** (so ở dòng gần nhất: 300 W, 1,28 A, 250 mΩ, khoảng 3,1 lần). Kể cả khi K của mỗi loại tải sai ±20 %, tỷ lệ vẫn nằm trong khoảng 2,7–4,3 lần, cao hơn hẳn ngưỡng 1,5.
+
+**Giới hạn của phép so:**
+- Hai cặp đo với tải khác nhau (motor 3,6 A và đèn 0,43 A). Độ sụt áp của ắc quy không tỉ lệ thẳng với dòng, và K mỗi loại tải là giả định. Nên đo thêm cặp số 1 bằng cùng bóng 100 W để có phép so cùng tải.
+- Vtruoc của cặp số 2 chỉ khoảng 23,6 V, thấp hơn quy tắc ≥ 25,5 V. Với bình yếu, Vbat tụt nhanh ngay cả khi không tải, nên điều kiện này không thể đạt. Ngưỡng Vtruoc trong firmware phải tính lại, nếu không sẽ loại đúng những bình cần phát hiện.
+- Mới có 1 cặp bình yếu.
+
+**Dấu hiệu phụ:** độ tụt Vbat khi inverter chạy không tải (3 V trong 7 phút, cặp số 1 gần như không tụt) và việc máy cắt `0x03` ngay khi motor chạy đều đã đủ cho thấy cặp bình yếu. Có thể dùng thêm hai dấu hiệu này trong firmware.
+
+**Công cụ:** `rint_calc.py` thêm tùy chọn `--idle`, `--run` (ngưỡng dòng, A) và `--k` để tính được cho tải nhỏ.
+
+**Kết luận thử 3 (sơ bộ):** đạt. R\* cặp yếu khoảng 3,1–3,6 lần cặp tốt. Cần thêm: cặp số 1 đo bằng bóng 100 W, và vài cặp AQ khác.
+
+#### Thử 3, cặp AQ số 3 (2026-12-09 chiều)
+
+Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang nạp (`chargeState` = 1, Vbat 28,76 V, giống cặp số 1 lúc 08:22). 15:09:25 rút lưới. Đo bóng đèn trước, motor sau.
+
+**Bóng đèn** (`--idle 0.2 --run 0.3 --k 10.9`):
+
+| Tải | R\* (mΩ) | Ghi chú |
+|---|---|---|
+| 100 W | 156 / 137 | ΔV chỉ khoảng 0,6–0,7 V (12–14 count ADC) nên kém chính xác. Không dùng 100 W để so |
+| 300 W | 110 / 108 / 107 | Cặp số 2 ở 300 W: 250 / 253, tức **khoảng 2,3 lần** cặp số 3 |
+
+**Motor** (mặc định, K = 9,5):
+
+| Giờ | Nghỉ trước đó | Vtruoc | Vmin trong lần chạy | R\* (mΩ) |
+|---|---|---|---|---|
+| 15:27:33 | 95 s | 26,11 | 22,98 | 82,0 |
+| 15:29:51 | 128 s | 26,06 | 22,77 | 81,9 |
+| 15:31:38 | 100 s | 25,96 | 22,50 | 84,7 |
+| 15:33:34 | 106 s | 25,81 | 22,38 | 88,2 |
+| 15:35:52 | 131 s | 25,71 | 20,20 (cuối lần chạy 13,8 s) | 90,0 |
+| 15:38:26 | 141 s | 25,62 | 18,78 | 128,0, **cắt `0x03`** |
+
+**Nhận xét:**
+- **R\* motor lúc đầu phiên (82 mΩ) gần bằng cặp số 1 (80 mΩ).** Nếu chỉ đo vài lần đầu khi mất điện thì R\* không phân biệt được cặp số 3 với cặp tốt.
+- Nhưng cặp số 3 **hết rất nhanh:** tổng xả chỉ khoảng **0,75 Ah** (cộng từ log: motor 61 s khoảng 0,59 Ah, 300 W 29 s khoảng 0,11 Ah, 100 W 27 s khoảng 0,03 Ah, không tải 31,5 phút × 60 mA khoảng 0,03 Ah; K giả định), máy đã cắt `0x03` khi **Vtruoc vẫn còn 25,62 V**. Cặp số 1 xả khoảng 3,4 Ah, Vtruoc xuống 24,5 V mà R\* mới 88, không cắt.
+- R\* của cặp số 3 tăng nhanh theo lượng xả: 82 → 90 trong khoảng 0,5 Ah, rồi nhảy lên 128 trong một lần. Cặp số 1 giữ ở 80 suốt khoảng 1,5 Ah đầu.
+- Áp tụt đột ngột khi Vtruoc còn cao giống kiểu **một trong hai bình 12 V của cặp đã cạn trước** (cặp nối tiếp mất cân bằng), trong khi tổng áp vẫn trông bình thường. Cần đo riêng từng bình 12 V để xác nhận.
+
+**Lưu ý về Ah (anh nhắc, 2026-12-09):** dung lượng AQ phụ thuộc rất nhiều vào dòng xả (Peukert). 9–12 Ah ghi trên bình là ở C20 (khoảng 0,5 A), còn motor kéo khoảng 35 A DC (khoảng 3–4C), và máy cắt theo áp dưới tải nên chạm ngưỡng sớm. Vì vậy **không quy Ah đếm được ra % dung lượng danh định**. Chỉ so giữa các cặp ở cùng kiểu tải: motor, cặp số 1 khoảng 3,35 Ah không cắt, cặp số 3 khoảng 0,59 Ah đã cắt, chênh ít nhất khoảng 4,5 lần. Với khách, đại lượng có ý nghĩa là số lần kéo được cửa, tức Ah ở dòng motor, chứ không phải dung lượng C20.
+
+**Hệ quả cho phương án:**
+- R\* đo lúc bình đầy bắt được bình hỏng nặng (cặp số 2, khoảng 3 lần) nhưng **không bắt được bình mất dung lượng** (cặp số 3).
+- Thêm hai dấu hiệu, cả hai đều đo được bằng phần cứng hiện có:
+  1. **Cắt `0x03` khi Vtruoc vẫn ≥ khoảng 25 V:** bình chắc chắn yếu, không cần số gốc. Firmware đã có sẵn sự kiện này, chỉ cần ghi lại Vbat trước đó và đặt cờ.
+  2. **Độ dốc R\* theo lượng xả trong cùng một lần mất điện:** bình tốt gần như phẳng, cặp số 3 tăng khoảng 10 % sau khoảng 0,5 Ah. Dòng không tải chỉ khoảng 60 mA nên Ah xả gần như chỉ là phần có tải, đếm được từ dòng AC. Cần đếm Ah gần đúng (dòng AC × K × thời gian).
+
+## 10. Tổng kết các phương án (2026-12-09)
+
+### 10.1. Các hãng làm thế nào
+
+| Hãng / lĩnh vực | Cách làm |
+|---|---|
+| APC | Tự kiểm khi bật máy và mỗi 14 ngày: chạy bằng bình khoảng 10 s với tải thật, so độ sụt áp với mẫu bình hỏng. APC thừa nhận bình có thể qua self-test mà không giữ tải lâu được. Runtime calibration (xả sâu) do người dùng chạy, khi thay bình hoặc mỗi năm |
+| Eaton ABM | Tự kiểm định kỳ (chu kỳ khoảng 28 ngày): xả nhẹ khoảng 15 % tải tối đa 6 phút, rồi xung 50 % tải 45 s, so áp với ngưỡng theo tải. Có cảnh báo tuổi bình |
+| Tài liệu ngành (EPRI, Battcon, IEEE 1188) | Nội trở / độ dẫn bắt được bình hỏng nặng; không tương quan trực tiếp với dung lượng ở giai đoạn đầu mất dung lượng. Khuyên kết hợp kiểm dung lượng định kỳ. Thay khi dung lượng < 80 % |
+| Động cơ cổng tự động | Thử tải bằng tay: cho cổng chạy bằng bình, áp tụt quá khoảng 0,5 V mỗi bình 12 V là yếu. Khuyên làm hằng tháng |
+| Ô tô (cảm biến IBS) | Shunt đo dòng, SOC từ áp hở mạch, SOH từ độ giảm SOC theo Ah |
+
+Điểm chung: hãng UPS **tự xả bình theo lịch với tải đã biết**. Máy này không có tải giả, tải nặng duy nhất là motor cửa của khách.
+
+### 10.2. Ba kiểu bình đã gặp
+
+| | R\* đầu phiên | Áp nghỉ | Khi xả bằng motor |
+|---|---|---|---|
+| Cặp 1 (tốt) | 80 mΩ | 24,82 V sau 3,4 Ah | 3,35 Ah không cắt |
+| Cặp 2 (hỏng nặng) | khoảng 3 lần cặp 1 | Tụt 2,7 V trong 6 phút không tải | Cắt ngay lần đầu |
+| Cặp 3 (không chịu dòng lớn) | 82 mΩ, như cặp 1 | 25,57 V sau 0,77 Ah, như bình đầy | 0,59 Ah thì cắt `0x03` |
+
+### 10.3. Các phương án
+
+| # | Phương án | Bắt cặp 2 | Bắt cặp 3 | Nhược |
+|---|---|---|---|---|
+| 1 | R\* đầu phiên so với số gốc | Có | Không | Cần số gốc, cần cửa chạy lúc mất điện |
+| 2 | Áp nghỉ cuối phiên tự xả (`VEND`) | Có | Không | Chậm 90 ngày |
+| 3 | Cắt sớm trong tự xả (`VMIN` khi Ah nhỏ) | Có | Có, nếu cửa chạy đủ | Chậm 90 ngày, phụ thuộc cửa chạy |
+| 4 | R\* sau khi đã xả nhẹ (kiểu Eaton) | Có | Có thể | Chưa thử, phụ thuộc cửa chạy |
+| 5 | R\* tăng nhanh theo Ah | Có | Có thể | 1 mẫu, cần nhiều lần cửa chạy trong 1 phiên |
+| 6 | Tuổi bình | Gián tiếp | Gián tiếp | Chỉ ước lượng theo thời gian |
+| 7 | **Phần cứng sau:** tải giả có khóa (điện trở + MOSFET, khoảng 30–40 A trong 10–45 s) | Có | Có, nếu xả nhẹ trước | Thêm linh kiện, tản nhiệt |
+| 8 | **Phần cứng sau:** shunt đo dòng DC, đo áp AC đầu ra | | | Đếm Ah chính xác, kiểm được inverter |
+
+Đã loại: cắt sớm khi mất điện thật (mất điện kiệt bình rất hiếm, có khi cả năm 1 lần), phiên đo hằng tuần, tự xả 30 ngày, độ tụt áp tải chờ, độ sụt lúc bật PP.
+
+## 11. Ghi số liệu vào log flash để phân tích sau (đã chốt 2026-12-09)
+
+**Mục đích:** không báo gì cho khách. Khi thợ đọc log (`F1`) ở máy hỏng bình hoặc kiểm định kỳ, xem các phiên xả gần nhất để trả lời: *nếu có các chỉ số ở mục 10 thì có báo trước được không, sớm bao lâu*. Gom từ nhiều máy để chốt hoặc bỏ hẳn phương án.
+
+**Chỗ ghi:** bản ghi phiên xả `LOG_T_SESSION` có sẵn (mỗi lần mất điện và mỗi phiên tự xả, 64 B), còn trống byte 43–61. Không thêm kiểu bản ghi.
+
+| Byte | Trường | Ghi khi nào | Phục vụ |
+|---|---|---|---|
+| 43–44 | Ah đã xả: Σ dòng AC × thời gian, đơn vị A·s AC (PC nhân K) | Cộng mỗi cửa sổ 20 ms trên bình, ghi khi đóng phiên | 2, 3, 5 |
+| 45 | Số lần motor chạy (dòng vượt 1,5 A) | Mỗi lần chạy | Biết phiên có dùng cửa |
+| 46 | Vbat cuối phiên (mã 1 byte `logVbCode`) | Khi đóng phiên | 2 |
+| 47–51 | Lần chạy đầu sau ≥ 2 phút trên bình: Vtruoc, Vtai (mã 1 byte), Iac (0,02 A), nghỉ trước đó (s, tối đa 254), phút trong phiên | Lần chạy đầu thỏa điều kiện | 1 |
+| 52–58 | Lần chạy cuối: 5 byte như trên + Ah lúc đó (2 byte) | Ghi đè mỗi lần chạy | 3, 4, 5 |
+| 59–61 | Dự phòng | | |
+
+- Vtruoc = `Vbat_data.RMS` (đã lọc) lúc dòng vượt 0,5 A. Vtai, Iac = giá trị lúc 1,5 s sau khi bắt đầu chạy. Lần chạy ngắn hơn 1,5 s thì không ghi.
+- R\*, điều kiện hợp lệ (nghỉ ≥ 60 s, ≥ 2 phút trên bình) đều tính trên PC (`ups_log.py`).
+- Giới hạn: vòng 48 bản ghi dùng chung nên chỉ giữ các phiên gần nhất. K và hệ số CT khác nhau giữa các máy nên chỉ so trên cùng một máy.
+- Kiểm chứng: build `TEST_RELAY`, chạy motor vài lần và một lần cắt, so các trường dump `F1` với số tính từ `relay_watch` cùng lần chạy.
