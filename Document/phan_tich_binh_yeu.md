@@ -1,6 +1,8 @@
 # Phân tích: phát hiện bình yếu, tự kiểm PP / cầu H, báo cho khách (UPS V9 C750)
 
-Ngày: 2026-12-08 (cập nhật 2026-12-09: kết quả thử 1 + 2). Trạng thái: **phân tích, chưa code**. Các chỗ cần anh quyết ghi ở mục 8.
+Ngày: 2026-12-08 (cập nhật 2026-12-09: kết quả thử 3 cặp AQ, kết luận). Trạng thái: **dừng tính năng báo bình yếu; chỉ ghi thêm số liệu vào log flash (mục 11)**.
+
+**Kết luận (2026-12-09):** đo được R\* với độ lặp tốt, nhưng mới thử 3 cặp AQ (2 kiểu hỏng), 1 mạch, 1 cửa mà đã cần 2–3 chỉ số chưa kiểm, phụ thuộc khách có dùng cửa đúng lúc. Thực tế (nhiều mạch, cửa, hãng bình, nhiệt độ) khác xa hơn, nên **độ tin cậy không đủ để báo cho khách**. Không làm báo / cờ / bíp trong bản này. Chỉ ghi số thô vào bản ghi phiên xả của log flash để thu dữ liệu hiện trường (mục 11). Phần cứng bản sau: đề xuất tải giả có khóa (mục 10).
 
 **Đã chốt (2026-12-08):**
 - **Chỉ dùng nội trở R\*** (mục 3) đo khi motor cửa chạy bằng bình. Bỏ chỉ số độ tụt áp ở tải chờ (mục 4.1).
@@ -170,7 +172,7 @@ Còn lại (sau khi có kết quả mục 9):
 4. License CC-RL: có mua / gia hạn được không? Quyết định cách gỡ ROM (mục 7).
 5. Phần cứng bản sau: có thêm đo áp AC đầu ra được không? Đây là cách chắc chắn nhất để kiểm inverter.
 
-## 9. Thử nghiệm kiểm chứng R\* (đang làm)
+## 9. Thử nghiệm kiểm chứng R\* (đã làm 2026-12-09)
 
 **Thứ tự đã thống nhất (2026-12-08):** thử phương án đo trước. Chỉ khi R\* phân biệt được bình tốt và bình yếu mới tính tiếp tự xả (24 h hay 12 h), báo khách, lưu data flash. Nếu không đạt thì dừng phương án, khỏi làm các phần kia.
 
@@ -319,3 +321,60 @@ Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang n�
 - Thêm hai dấu hiệu, cả hai đều đo được bằng phần cứng hiện có:
   1. **Cắt `0x03` khi Vtruoc vẫn ≥ khoảng 25 V:** bình chắc chắn yếu, không cần số gốc. Firmware đã có sẵn sự kiện này, chỉ cần ghi lại Vbat trước đó và đặt cờ.
   2. **Độ dốc R\* theo lượng xả trong cùng một lần mất điện:** bình tốt gần như phẳng, cặp số 3 tăng khoảng 10 % sau khoảng 0,5 Ah. Dòng không tải chỉ khoảng 60 mA nên Ah xả gần như chỉ là phần có tải, đếm được từ dòng AC. Cần đếm Ah gần đúng (dòng AC × K × thời gian).
+
+## 10. Tổng kết các phương án (2026-12-09)
+
+### 10.1. Các hãng làm thế nào
+
+| Hãng / lĩnh vực | Cách làm |
+|---|---|
+| APC | Tự kiểm khi bật máy và mỗi 14 ngày: chạy bằng bình khoảng 10 s với tải thật, so độ sụt áp với mẫu bình hỏng. APC thừa nhận bình có thể qua self-test mà không giữ tải lâu được. Runtime calibration (xả sâu) do người dùng chạy, khi thay bình hoặc mỗi năm |
+| Eaton ABM | Tự kiểm định kỳ (chu kỳ khoảng 28 ngày): xả nhẹ khoảng 15 % tải tối đa 6 phút, rồi xung 50 % tải 45 s, so áp với ngưỡng theo tải. Có cảnh báo tuổi bình |
+| Tài liệu ngành (EPRI, Battcon, IEEE 1188) | Nội trở / độ dẫn bắt được bình hỏng nặng; không tương quan trực tiếp với dung lượng ở giai đoạn đầu mất dung lượng. Khuyên kết hợp kiểm dung lượng định kỳ. Thay khi dung lượng < 80 % |
+| Động cơ cổng tự động | Thử tải bằng tay: cho cổng chạy bằng bình, áp tụt quá khoảng 0,5 V mỗi bình 12 V là yếu. Khuyên làm hằng tháng |
+| Ô tô (cảm biến IBS) | Shunt đo dòng, SOC từ áp hở mạch, SOH từ độ giảm SOC theo Ah |
+
+Điểm chung: hãng UPS **tự xả bình theo lịch với tải đã biết**. Máy này không có tải giả, tải nặng duy nhất là motor cửa của khách.
+
+### 10.2. Ba kiểu bình đã gặp
+
+| | R\* đầu phiên | Áp nghỉ | Khi xả bằng motor |
+|---|---|---|---|
+| Cặp 1 (tốt) | 80 mΩ | 24,82 V sau 3,4 Ah | 3,35 Ah không cắt |
+| Cặp 2 (hỏng nặng) | khoảng 3 lần cặp 1 | Tụt 2,7 V trong 6 phút không tải | Cắt ngay lần đầu |
+| Cặp 3 (không chịu dòng lớn) | 82 mΩ, như cặp 1 | 25,57 V sau 0,77 Ah, như bình đầy | 0,59 Ah thì cắt `0x03` |
+
+### 10.3. Các phương án
+
+| # | Phương án | Bắt cặp 2 | Bắt cặp 3 | Nhược |
+|---|---|---|---|---|
+| 1 | R\* đầu phiên so với số gốc | Có | Không | Cần số gốc, cần cửa chạy lúc mất điện |
+| 2 | Áp nghỉ cuối phiên tự xả (`VEND`) | Có | Không | Chậm 90 ngày |
+| 3 | Cắt sớm trong tự xả (`VMIN` khi Ah nhỏ) | Có | Có, nếu cửa chạy đủ | Chậm 90 ngày, phụ thuộc cửa chạy |
+| 4 | R\* sau khi đã xả nhẹ (kiểu Eaton) | Có | Có thể | Chưa thử, phụ thuộc cửa chạy |
+| 5 | R\* tăng nhanh theo Ah | Có | Có thể | 1 mẫu, cần nhiều lần cửa chạy trong 1 phiên |
+| 6 | Tuổi bình | Gián tiếp | Gián tiếp | Chỉ ước lượng theo thời gian |
+| 7 | **Phần cứng sau:** tải giả có khóa (điện trở + MOSFET, khoảng 30–40 A trong 10–45 s) | Có | Có, nếu xả nhẹ trước | Thêm linh kiện, tản nhiệt |
+| 8 | **Phần cứng sau:** shunt đo dòng DC, đo áp AC đầu ra | | | Đếm Ah chính xác, kiểm được inverter |
+
+Đã loại: cắt sớm khi mất điện thật (mất điện kiệt bình rất hiếm, có khi cả năm 1 lần), phiên đo hằng tuần, tự xả 30 ngày, độ tụt áp tải chờ, độ sụt lúc bật PP.
+
+## 11. Ghi số liệu vào log flash để phân tích sau (đã chốt 2026-12-09)
+
+**Mục đích:** không báo gì cho khách. Khi thợ đọc log (`F1`) ở máy hỏng bình hoặc kiểm định kỳ, xem các phiên xả gần nhất để trả lời: *nếu có các chỉ số ở mục 10 thì có báo trước được không, sớm bao lâu*. Gom từ nhiều máy để chốt hoặc bỏ hẳn phương án.
+
+**Chỗ ghi:** bản ghi phiên xả `LOG_T_SESSION` có sẵn (mỗi lần mất điện và mỗi phiên tự xả, 64 B), còn trống byte 43–61. Không thêm kiểu bản ghi.
+
+| Byte | Trường | Ghi khi nào | Phục vụ |
+|---|---|---|---|
+| 43–44 | Ah đã xả: Σ dòng AC × thời gian, đơn vị A·s AC (PC nhân K) | Cộng mỗi cửa sổ 20 ms trên bình, ghi khi đóng phiên | 2, 3, 5 |
+| 45 | Số lần motor chạy (dòng vượt 1,5 A) | Mỗi lần chạy | Biết phiên có dùng cửa |
+| 46 | Vbat cuối phiên (mã 1 byte `logVbCode`) | Khi đóng phiên | 2 |
+| 47–51 | Lần chạy đầu sau ≥ 2 phút trên bình: Vtruoc, Vtai (mã 1 byte), Iac (0,02 A), nghỉ trước đó (s, tối đa 254), phút trong phiên | Lần chạy đầu thỏa điều kiện | 1 |
+| 52–58 | Lần chạy cuối: 5 byte như trên + Ah lúc đó (2 byte) | Ghi đè mỗi lần chạy | 3, 4, 5 |
+| 59–61 | Dự phòng | | |
+
+- Vtruoc = `Vbat_data.RMS` (đã lọc) lúc dòng vượt 0,5 A. Vtai, Iac = giá trị lúc 1,5 s sau khi bắt đầu chạy. Lần chạy ngắn hơn 1,5 s thì không ghi.
+- R\*, điều kiện hợp lệ (nghỉ ≥ 60 s, ≥ 2 phút trên bình) đều tính trên PC (`ups_log.py`).
+- Giới hạn: vòng 48 bản ghi dùng chung nên chỉ giữ các phiên gần nhất. K và hệ số CT khác nhau giữa các máy nên chỉ so trên cùng một máy.
+- Kiểm chứng: build `TEST_RELAY`, chạy motor vài lần và một lần cắt, so các trường dump `F1` với số tính từ `relay_watch` cùng lần chạy.
