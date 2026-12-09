@@ -243,3 +243,34 @@ python tools/rint_calc.py tools/logs/relay_*.csv [--csv ketqua.csv]
 **Sửa công cụ:** `rint_calc.py` trước đây bỏ sót lần chạy ở mốc 21 phút, vì khung 20 ms đầu chỉ chứa một phần lần khởi động (1,04 A < 1,5 A). Đã sửa: bắt đầu từ khi dòng vượt 0,5 A, điều kiện > 1,5 A chỉ xét trong cửa sổ đo.
 
 **Kết luận thử 1:** đạt. Còn thử 3 (bình yếu) để xem R\* có tăng ≥ 1,5 lần không. Thử 3 phải dùng cùng quy tắc: bỏ 2 phút đầu, Vtruoc ≥ 25,5 V, nghỉ ≥ 60 s.
+
+#### Thử 3, cặp AQ số 2, bình yếu (2026-12-09 chiều)
+
+Cặp AQ số 2 là cặp anh đã biết là kém, đã nạp đầy trước khi lắp. Log: `tools/logs/relay_20261209_082229.csv` (từ 14:39) và `tools/logs/relay_20261209_145426.csv`.
+
+**Diễn biến:**
+- 14:39 lắp cặp số 2, nạp thêm khoảng 4 phút. 14:44 rút lưới, chạy bằng bình.
+- Inverter chạy không tải 7 phút: Vbat tụt 26,8 → 23,8 V. Cặp số 1 sau 20 phút vẫn còn 26,2 V.
+- 14:51:02 và 14:51:18 cho motor cửa chạy: **Vbat sập xuống 17,5 V trong khoảng 1 s**, UPS cắt với `errCode = 0x03` (bảo vệ AQ yếu, Vbat < `vbatMIN`). Không kéo nổi cửa nên không có số R\* với motor.
+- Sau đó chạy bóng đèn 100 W (Iac 0,43 A, PF khoảng 1) 3 lần, mỗi lần 7–10 s.
+
+**R\* với bóng 100 W** (`rint_calc.py --idle 0.2 --run 0.3 --k 10.9`, K = 230 / 24 / 0,88 cho tải trở):
+
+| Giờ | Nghỉ trước đó | Vtruoc | Vtai | Iac | R\* (mΩ) |
+|---|---|---|---|---|---|
+| 14:51:36 | khoảng 8 s (vừa sập motor) | 23,43 | 22,23 | 0,43 | 255 |
+| 14:54:33 | 2,8 phút | 23,63 | 22,36 | 0,43 | 270 |
+| 14:57:08 | 2,5 phút | 23,63 | 22,31 | 0,43 | 280 |
+
+**So với cặp số 1:** cặp số 1 có R\* khoảng 80 mΩ (motor, K = 9,5), cặp số 2 khoảng **275 mΩ**, tức **khoảng 3,4 lần**. Kể cả khi K của mỗi loại tải sai ±20 %, tỷ lệ vẫn nằm trong khoảng 2,7–4,3 lần, cao hơn hẳn ngưỡng 1,5.
+
+**Giới hạn của phép so:**
+- Hai cặp đo với tải khác nhau (motor 3,6 A và đèn 0,43 A). Độ sụt áp của ắc quy không tỉ lệ thẳng với dòng, và K mỗi loại tải là giả định. Nên đo thêm cặp số 1 bằng cùng bóng 100 W để có phép so cùng tải.
+- Vtruoc của cặp số 2 chỉ khoảng 23,6 V, thấp hơn quy tắc ≥ 25,5 V. Với bình yếu, Vbat tụt nhanh ngay cả khi không tải, nên điều kiện này không thể đạt. Ngưỡng Vtruoc trong firmware phải tính lại, nếu không sẽ loại đúng những bình cần phát hiện.
+- Mới có 1 cặp bình yếu.
+
+**Dấu hiệu phụ:** độ tụt Vbat khi inverter chạy không tải (3 V trong 7 phút, cặp số 1 gần như không tụt) và việc máy cắt `0x03` ngay khi motor chạy đều đã đủ cho thấy cặp bình yếu. Có thể dùng thêm hai dấu hiệu này trong firmware.
+
+**Công cụ:** `rint_calc.py` thêm tùy chọn `--idle`, `--run` (ngưỡng dòng, A) và `--k` để tính được cho tải nhỏ.
+
+**Kết luận thử 3 (sơ bộ):** đạt. R\* cặp yếu khoảng 3,4 lần cặp tốt. Cần thêm: cặp số 1 đo bằng bóng 100 W, và vài cặp AQ khác.
