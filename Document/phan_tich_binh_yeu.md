@@ -209,23 +209,23 @@ python tools/rint_calc.py tools/logs/relay_*.csv [--csv ketqua.csv]
 
 Log `tools/logs/relay_20261209_082229.csv` (firmware `develop` 64f3c8b + `TEST_RELAY`). Bình đã float hơn 12 h, rút ra vài phút để nạp code, cắm lại float khoảng 6,5 phút rồi rút lưới thật. Chạy bằng bình khoảng 37 phút. Thử 2: mỗi lần cửa chạy khoảng 9–10 s. Thử 1: 10 lần, mỗi lần khoảng 29 s, cách nhau 90 s (nghỉ 60 s).
 
-| Đã chạy bằng bình | Nghỉ trước đó | Vtruoc | Iac | R\* (mΩ) | Ghi chú |
-|---|---|---|---|---|---|
-| 8 s | 6 s | 26,82 | 3,61 | 96,3 | Áp bề mặt sau float |
-| 2,2 phút | 112 s | 26,21 | 3,62 | 80,0 | Thử 2 |
-| 5,1 phút | 171 s | 26,26 | 3,60 | 80,2 | Thử 2 |
-| 10,6 phút | 316 s | 26,21 | 3,60 | 82,0 | Thử 2 |
-| 21,3 phút | 634 s | 26,20 | 3,60 | 80,9 | Thử 2 |
-| 23,4 phút | 115 s | 26,11 | 3,61 | 80,1 | Thử 1, lần 1 |
-| 24,9 phút | 61 s | 25,86 | 3,64 | 79,8 | |
-| 26,4 phút | 60 s | 25,67 | 3,67 | 80,2 | |
-| 27,9 phút | 61 s | 25,52 | 3,67 | 80,0 | |
-| 29,4 phút | 61 s | 25,37 | 3,64 | 84,6 | |
-| 30,9 phút | 61 s | 25,22 | 3,64 | 83,7 | |
-| 32,4 phút | 60 s | 25,02 | 3,73 | 83,3 | |
-| 33,9 phút | 61 s | 24,87 | 3,76 | 84,1 | |
-| 35,4 phút | 60 s | 24,72 | 3,72 | 86,7 | |
-| 36,9 phút | 60 s | 24,54 | 3,74 | 88,2 | |
+| Đã chạy bằng bình | Chiều | Nghỉ trước đó | Vtruoc | Iac | R\* (mΩ) | Ghi chú |
+|---|---|---|---|---|---|---|
+| 8 s | Lên | 6 s | 26,82 | 3,61 | 96,3 | Áp bề mặt sau float |
+| 2,2 phút | Lên | 112 s | 26,21 | 3,62 | 80,0 | Thử 2 |
+| 5,1 phút | Lên | 171 s | 26,26 | 3,60 | 80,2 | Thử 2 |
+| 10,6 phút | Lên | 316 s | 26,21 | 3,60 | 82,0 | Thử 2 |
+| 21,3 phút | Lên | 634 s | 26,20 | 3,60 | 80,9 | Thử 2 |
+| 23,4 phút | Lên | 115 s | 26,11 | 3,61 | 80,1 | Thử 1, lần 1 |
+| 24,9 phút | Lên | 61 s | 25,86 | 3,64 | 79,8 | |
+| 26,4 phút | Xuống | 60 s | 25,67 | 3,67 | 80,2 | |
+| 27,9 phút | Xuống | 61 s | 25,52 | 3,67 | 80,0 | |
+| 29,4 phút | Lên | 61 s | 25,37 | 3,64 | 84,6 | |
+| 30,9 phút | Lên | 61 s | 25,22 | 3,64 | 83,7 | |
+| 32,4 phút | Xuống | 60 s | 25,02 | 3,73 | 83,3 | |
+| 33,9 phút | Xuống | 61 s | 24,87 | 3,76 | 84,1 | |
+| 35,4 phút | Lên | 60 s | 24,72 | 3,72 | 86,7 | |
+| 36,9 phút | Lên | 60 s | 24,54 | 3,74 | 88,2 | |
 
 **Thử 2, áp bề mặt:**
 - Lần chạy ngay khi rời float cao giả +20 %.
@@ -236,7 +236,7 @@ Log `tools/logs/relay_20261209_082229.csv` (firmware `develop` 64f3c8b + `TEST_R
 - Khi bình chưa xả nhiều (Vtruoc ≥ 25,5 V, 8 lần từ 2 phút tới 28 phút): R\* = 79,8–82,0 mΩ, tức **±1,5 %**. Đạt xa so với tiêu chí ±10 %.
 - Xả sâu hơn thì R\* tăng dần: 84–88 mΩ khi Vtruoc 25,4 → 24,5 V, **+10 %** sau khoảng 3,5 Ah (ước lượng: 10 lần × 29 s × khoảng 35 A DC + Thử 2 + tải chờ inverter). Đúng như dự đoán ở mục 3.3 (SOC thấp thì R tăng). Một phần có thể do nghỉ 60 s chưa hồi đủ áp: dữ liệu này chưa tách được hai nguyên nhân.
 - Quy tắc tạm: chỉ nhận lần đo khi **Vtruoc ≥ 25,5 V** (hoặc đếm Ah đã xả), và **nghỉ ≥ 60 s** trước lần chạy.
-- Chưa xét được riêng chiều lên / chiều xuống: Iac 3,60–3,82 A, không thấy chênh theo cặp.
+- Chiều cửa (anh ghi tay: 7 lần đầu lên, sau đó xuống xuống lên lên xuống xuống lên lên): **không thấy R\* chênh theo chiều**. Hai cặp xuống (80,2 / 80,0 và 83,3 / 84,1) nằm đúng xu hướng chung của các lần lên đứng trước và sau; bước tăng 80 → 84,6 rơi vào một lần lên. Iac chiều xuống nhỉnh hơn khoảng 1–2 % (3,67 / 3,67 / 3,73 / 3,76 so với 3,64 / 3,64 / 3,72 / 3,74), nhưng phép chia cho Iac đã bù. Kết luận: không cần tách số gốc theo chiều, ít nhất với cửa này.
 
 **So với log cũ (2026-12-08, khoảng 67 mΩ):** các lần đo cũ chỉ nghỉ 2–7 s nên Vtruoc chưa hồi, ΔV nhỏ đi và R\* thấp giả. Xác nhận phải có điều kiện thời gian nghỉ.
 
