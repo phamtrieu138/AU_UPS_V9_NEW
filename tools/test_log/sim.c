@@ -490,12 +490,7 @@ static const uint8_t *cntRec(void) {
 }
 static void showR(const char *tag) {
 	const uint8_t *c = cntRec();
-	if (!c) {
-		printf("%s: chua co ban bo dem 64B\n", tag);
-		return;
-	}
-	printf("%s: R* gan nhat %d %d %d, goc %d, n %d, thap %d, co 0x%02X (logWarn 0x%02X)\n", tag,
-			c[30], c[31], c[32], c[33], c[34], c[35], c[36], logWarn());
+	printf("%s: co trong ban bo dem 0x%02X, logWarn 0x%02X\n", tag, c ? c[30] : 0xFF, logWarn());
 }
 static void expect(int ok, const char *m) {
 	if (!ok)
@@ -534,102 +529,100 @@ static void endSession(void) {
 	charge(4000);
 	run(500);
 }
-/* binh tot: Vtruoc 26.10V, Vtai 23.20V, 3.6A -> R* = 58 x 100 / 120 = 48. Lan khong hop le phai bi bo */
-static void s_rsgood(void) {
+/* phien xa tu float (hoac khong), PWM bat, tai nho idleS giay */
+static void batSession(int fromFloat, int idleS) {
+	rsSession(idleS);			/* rsSession dat chargeState = 2 truoc khi vao xa */
+	if (!fromFloat) {			/* lam lai: vao xa khi chargeState = 0 */
+		charge(3500);
+		sysCharg.chargeState = 0;
+		disStart();
+		dis(3000, 0);
+	}
+}
+/* bi cat 0x03 voi dong luc cat cur (0.01A), roi ve nap */
+static void cut03(uint16_t cur) {
+	out_curr_data.RMS = cur;
+	Vbat_data.RMS = 1910;
+	sysDis.errCode = 3;
+	setState(SYS_DIS_ERR);
+	sysDis.PWMflag = FALSE;
+	run(200);
+	endSession();
+}
+/* n lan motor 3.6A x 20s, nghi 60s: moi lan ~72 A.s AC */
+static void motors(int n) {
+	while (n--)
+		motor(3000, 2550, 2300, 360, 1000);
+}
+/* AQ yeu: tu float, moi xa ~5 lan motor (~360 A.s < 568) da bi cat 0x03 -> co */
+static void s_bweak(void) {
 	boot(0);
 	charge(3500);
-	rsSession(0);
-	motor(3100, 2610, 2320, 360, 100);	/* ~1 phut vao phien (< 3 phut): bo (ap be mat) */
-	{ int k; for (k = 0; k < 3 * 60 * 50; k++) win(2610, 10); }	/* them 3 phut */
-	motor(3100, 2610, 2320, 360, 40);	/* chay 0.8s < 0.9s: khong chup */
-	motor(1000, 2610, 2320, 360, 100);	/* nghi 20s sau lan chay ngan: bo */
-	motor(3100, 2610, 2320, 120, 100);	/* 1.2A < 1.5A: khong tinh motor */
-	showR("sau cac lan khong hop le");
-	{ const uint8_t *c = cntRec(); expect(!c || c[34] == 0 || c[34] == 0xFF, "lan khong hop le bi tinh vao R*"); }
-	motor(3100, 2610, 2320, 360, 100);
-	motor(3100, 2610, 2330, 360, 100);	/* R* 47 */
-	motor(3100, 2610, 2310, 360, 100);	/* R* 50 */
-	endSession();
-	showR("binh tot 3 lan");
-	{ const uint8_t *c = cntRec(); expect(c && c[33] >= 46 && c[33] <= 50, "so goc R* sai"); }
-	expect(logWarn() == 0, "binh tot ma co bao");
+	batSession(1, 10);
+	motors(5);
+	cut03(320);
+	showR("cat 0x03 sau ~360 A.s");
+	expect(logWarn() == LOG_F_WEAK, "cat 0x03 som khong bao AQ yeu");
 }
-/* relay con hut luoi (DIS_WAIT) / session khong tu float: khong tinh */
-static void s_rsnotfloat(void) {
+/* binh tot: xa ~10 lan (> 568 A.s) roi moi bi cat -> khong; khoi dong lai van giu co cu (bweak) */
+static void s_bdeep(void) {
 	boot(0);
 	charge(3500);
-	sysCharg.chargeState = 0;
-	disStart();
-	dis(3000, 0);
-	sysCharg.chargeState = 2;			/* doi sau khi mo phien: khong anh huong */
-	{ int k; for (k = 0; k < 4 * 60 * 50; k++) win(2610, 10); }
-	motor(3100, 2610, 1900, 360, 100);
-	motor(3100, 2610, 1900, 360, 100);
-	motor(3100, 2610, 1900, 360, 100);
-	endSession();
-	showR("phien khong bat dau tu float");
-	expect(logWarn() == 0, "phien khong tu float van tinh R*");
+	expect(logWarn() == LOG_F_WEAK, "co AQ yeu mat sau khoi dong lai");
+	batSession(1, 10);
+	motors(10);
+	showR("da xa > 568 A.s, co motor");
+	expect(logWarn() == 0, "dat (>= 1.5 Ah, co motor) khong xoa co");
+	cut03(320);
+	expect(logWarn() == 0, "cat 0x03 sau khi xa du van bao");
 }
-/* da xa nhieu trong phien (> RS_MAX_AS) / motor chay luc relay con hut luoi (PWM chua bat): khong tinh */
-static void s_rsexcl(void) {
-	const uint8_t *c;
+/* cac truong hop khong ket luan: binh chua day, dong luc cat lon (cua ket), che do test */
+static void s_bexcl(void) {
+	boot(0);
+	charge(3500);
+	batSession(0, 10);
+	motors(2);
+	cut03(320);
+	expect(logWarn() == 0, "phien khong tu float ma cat som van bao");
+	batSession(1, 10);
+	motors(2);
+	cut03(480);
+	expect(logWarn() == 0, "dong luc cat > 120% (cua ket) van bao");
+	timeOfChargeState = 0;			/* lenh EE / P1.0 */
+	batSession(1, 10);
+	motors(2);
+	cut03(320);
+	expect(logWarn() == 0, "che do test van bao AQ yeu");
+	timeOfChargeState = ABS_TIME_20MIN;
+	showR("khong ket luan");
+}
+/* tu xa: ap tut (VMIN) khi moi xa it -> co; xa nhieu ma khong co motor -> khong xoa co */
+static void s_bauto(void) {
 	int k;
 	boot(0);
 	charge(3500);
 	sysCharg.chargeState = 2;
-	disStart();
-	for (k = 0; k < 3 * 50; k++)		/* DIS_WAIT relay hut: motor chay bang luoi 3s */
-		win(2610, 360);
-	dis(3000, 0);
-	for (k = 0; k < 4 * 60 * 50; k++)	/* tai 2A trong 4 phut = 480 A.s */
-		win(2550, 200);
-	motor(3100, 2550, 2000, 360, 100);
-	motor(3100, 2550, 2000, 360, 100);
-	motor(3100, 2550, 2000, 360, 100);
+	setState(SYS_AUTO_DIS);
+	sysCom.autoDisState = 3;
+	sysDis.relayFlag = FALSE;
+	sysDis.PPflag = TRUE;
+	sysDis.PWMflag = TRUE;
+	HV_data.RMS = 320;
+	for (k = 0; k < 600; k++)
+		win(2350, 15);
+	logAutoDisEnd(LOG_AD_VMIN);
+	setState(SYS_CHARGE);
+	sysDis.relayFlag = TRUE;
+	sysDis.PWMflag = FALSE;
+	sysDis.PPflag = FALSE;
+	run(4000);
+	showR("tu xa VMIN som");
+	expect(logWarn() == LOG_F_WEAK, "tu xa ap tut som khong bao AQ yeu");
+	batSession(1, 10);
+	for (k = 0; k < 30000; k++)		/* 1.2A x 600s = 720 A.s, khong co motor (< 1.5A) */
+		win(2550, 120);
 	endSession();
-	c = cntRec();
-	showR("xa nhieu / relay hut luoi");
-	expect(!c || c[34] == 0, "lan chay sau khi xa nhieu / luc relay hut van tinh R*");
-}
-/* binh yeu: Vtruoc 25.60V, Vtai 21.65V, 2.0A -> R* = 79 x 100 / 66 = 119 (~2.5 x goc 48) */
-static void s_rsweak(void) {
-	boot(0);
-	charge(3500);
-	rsSession(0);
-	{ int k; for (k = 0; k < 4 * 60 * 50; k++) win(2560, 10); }
-	motor(3100, 2560, 2165, 200, 100);
-	expect(logWarn() == 0, "1 lan R* cao da bao");
-	motor(3100, 2560, 2165, 200, 100);
-	expect(logWarn() == 0, "2 lan R* cao da bao (can trung vi 3)");
-	motor(3100, 2560, 2165, 200, 100);
-	endSession();
-	showR("binh yeu 3 lan");
-	expect(logWarn() == LOG_F_WEAK, "binh yeu 3 lan khong bao");
-}
-/* sau khoi dong lai co van con; can bip khi motor chay co luoi: kiem o r_main, o day chi kiem co */
-static void s_rskeep(void) {
-	boot(0);
-	charge(3500);
-	showR("khoi dong lai");
-	expect(logWarn() == LOG_F_WEAK, "co AQ yeu mat sau khoi dong lai");
-}
-/* thay binh moi (R* 30 < 0.7 x 48 x 3 lan): lay lai goc, xoa co; 3 lan sau = goc moi */
-static void s_rsnew(void) {
-	boot(0);
-	charge(3500);
-	rsSession(0);
-	{ int k; for (k = 0; k < 4 * 60 * 50; k++) win(2620, 10); }
-	motor(3100, 2620, 2440, 360, 100);	/* 36 x 100 / 120 = 30 */
-	motor(3100, 2620, 2440, 360, 100);
-	expect(logWarn() == LOG_F_WEAK, "chua du 3 lan thap da xoa co");
-	motor(3100, 2620, 2440, 360, 100);
-	expect(logWarn() == 0, "3 lan thap khong xoa co");
-	motor(3100, 2620, 2440, 360, 100);
-	motor(3100, 2620, 2440, 360, 100);
-	motor(3100, 2620, 2440, 360, 100);
-	endSession();
-	showR("binh moi");
-	{ const uint8_t *c = cntRec(); expect(c && c[33] >= 28 && c[33] <= 31, "goc binh moi sai"); }
+	expect(logWarn() == LOG_F_WEAK, "xa du A.s ma khong co motor van xoa co");
 }
 /* inverter: PP chet (Vbat du) -> co; PWM chay 60s -> xoa; PP chet khi Vbat < 20V -> khong;
  * ngan mach chot ngay luc bat PWM -> co; ngan mach chot khi relay con hut luoi (PWM tat) -> khong */
@@ -675,8 +668,60 @@ static void s_inv(void) {
 	dis(2850, 0);
 	burstLatch(1, 0);
 	charge(3500);
-	showR("inverter");
 	expect(logWarn() == LOG_F_INV, "ngan mach chot luc bat PWM khong bao inverter");
+	disStart();
+	dis(2800 + 60500, 30);
+	charge(3500);
+	/* relay nha, PP bat, PWM chua bat (2.4s) ma ngan mach chot: cau H chet */
+	disStart();
+	dis(2400, 0);
+	burstLatch(1, 0);
+	charge(3500);
+	expect(logWarn() == LOG_F_INV, "ngan mach luc PWM chua bat (relay nha) khong bao inverter");
+	disStart();
+	dis(2800 + 60500, 30);
+	charge(3500);
+	showR("inverter (xa)");
+}
+/* tu xa chot ngan mach luc bat PWM: ve luoi 10s khong loi -> co; luoi cung cat -> khong */
+static void autoShort(void) {
+	int k;
+	sysCharg.chargeState = 2;
+	setState(SYS_AUTO_DIS);
+	sysCom.autoDisState = 3;
+	sysDis.relayFlag = FALSE;
+	sysDis.PPflag = TRUE;
+	sysDis.PWMflag = TRUE;
+	HV_data.RMS = 320;
+	run(100);						/* PWM chay 100ms */
+	for (k = 0; k < 3; k++) {
+		cut(0, 508, 400);
+		run(6);
+	}
+	logAutoDisEnd(LOG_AD_SHORT);
+	setState(SYS_CHARGE);
+	sysDis.PWMflag = FALSE;
+	sysDis.PPflag = FALSE;
+	run(2500);						/* relay chua hut */
+	sysDis.relayFlag = TRUE;
+}
+static void s_invauto(void) {
+	boot(0);
+	charge(3500);
+	autoShort();
+	run(3000);
+	cut(0, 508, 400);				/* luoi cung ngan mach -> loi o tai */
+	setState(SYS_CHARGE_ERR);
+	sysCharg.errCode = 4;
+	run(6000);
+	charge(12000);
+	expect(logWarn() == 0, "tu xa ngan mach + luoi cung ngan mach van bao inverter");
+	autoShort();
+	run(9000);
+	expect(logWarn() == 0, "chua du 10s da bao inverter");
+	run(1500);
+	showR("tu xa ngan mach, luoi khong loi");
+	expect(logWarn() == LOG_F_INV, "tu xa ngan mach, ve luoi 10s khong loi khong bao inverter");
 }
 /* flash cua FW truoc: ban bo dem 32 B. Khoi dong phai lay lai bo dem, roi xoa block va ghi ban 64 B */
 static uint16_t crcPC(const uint8_t *p, int n) {
@@ -715,32 +760,32 @@ static void s_migrate(void) {
 		fail("chua ghi ban bo dem 64B sau khi chuyen doi");
 		return;
 	}
-	printf("chuyen doi: seq %d, gio chay %d, qua tai %d, peak 0x%02X, byte 30-36 %d %d %d %d %d %d %d\n",
-			c[1] | c[2] << 8, c[3] | c[4] << 8, c[21], c[29], c[30], c[31], c[32], c[33], c[34], c[35], c[36]);
-	expect((c[3] | c[4] << 8) >= 1004 && c[21] == 7 && c[29] == 0x77 && c[33] == 0 && c[36] == 0,
+	printf("chuyen doi: seq %d, gio chay %d, qua tai %d, peak 0x%02X, co %d\n",
+			c[1] | c[2] << 8, c[3] | c[4] << 8, c[21], c[29], c[30]);
+	expect((c[3] | c[4] << 8) >= 1004 && c[21] == 7 && c[29] == 0x77 && c[30] == 0,
 			"chuyen doi bo dem 32B -> 64B sai");
 	expect((uint16_t) (c[1] | c[2] << 8) > 104, "seq bo dem khong tiep tuc");
 }
 
 /* phat lai log relay_watch.py (1 dong = 1 cua so 20ms) qua r_log.c that: in moi lan R* hop le */
 static char simClock[32];
-void simTrace(uint8_t rs, const uint8_t *c) {
-	printf("%s  R* %3d  (truoc: goc %d, n %d, 3 lan %d %d %d)\n", simClock, rs, c[33], c[34], c[30], c[31], c[32]);
-}
 static void s_csv(const char *fn) {
 	FILE *f = fopen(fn, "r");
 	char line[256], t[40];
 	int seq, rms, st, sub, bits, idle, cnt, w, ww, hd, d, er, bt, prevSeq = -1, prevSt = -1;
 	long rows = 0;
+	uint8_t prevW = 0;
 	if (!f) {
 		fail("khong mo duoc csv");
 		return;
 	}
 	boot(0);
+	if (getenv("FORCE_FLOAT"))
+		sysCharg.chargeState = 2;	/* log bat dau giua phien xa: gia su phien bat dau tu float */
 	fgets(line, sizeof(line), f);
 	while (fgets(line, sizeof(line), f)) {
 		if (sscanf(line, "%39[^,],%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", t, &seq, &rms, &st, &sub, &bits, &idle,
-				&cnt, &w, &ww, &hd, &d, &er, &bt, &hd) < 14)
+				&cnt, &w, &ww, &hd, &d, &bt, &er, &bt) < 14)
 			continue;
 		sscanf(line, "%*[^,],%*d,%*d,%*d,%*d,%*d,%*d,%*d,%*d,%*d,%d,%d", &w, &hd);	/* vbat, hv */
 		memcpy(simClock, t + 11, 8);
@@ -771,6 +816,10 @@ static void s_csv(const char *fn) {
 		while (d--)
 			win((uint16_t) w, (uint16_t) rms);
 		HV_data.RMS = (uint16_t) hd;
+		if (logWarn() != prevW) {
+			printf("%s  co 0x%02X -> 0x%02X\n", simClock, prevW, logWarn());
+			prevW = logWarn();
+		}
 		rows++;
 	}
 	fclose(f);
@@ -803,12 +852,11 @@ int main(int argc, char **argv) {
 	else if (!strcmp(sc, "clear")) s_clear();
 	else if (!strcmp(sc, "dumppwm")) s_dumppwm();
 	else if (!strcmp(sc, "reboot")) s_reboot();
-	else if (!strcmp(sc, "rsgood")) s_rsgood();
-	else if (!strcmp(sc, "rsnotfloat")) s_rsnotfloat();
-	else if (!strcmp(sc, "rsweak")) s_rsweak();
-	else if (!strcmp(sc, "rsexcl")) s_rsexcl();
-	else if (!strcmp(sc, "rskeep")) s_rskeep();
-	else if (!strcmp(sc, "rsnew")) s_rsnew();
+	else if (!strcmp(sc, "bweak")) s_bweak();
+	else if (!strcmp(sc, "bdeep")) s_bdeep();
+	else if (!strcmp(sc, "bexcl")) s_bexcl();
+	else if (!strcmp(sc, "bauto")) s_bauto();
+	else if (!strcmp(sc, "invauto")) s_invauto();
 	else if (!strcmp(sc, "inv")) s_inv();
 	else if (!strcmp(sc, "migrate")) s_migrate();
 	else if (!strcmp(sc, "csv") && (argc > 3)) s_csv(argv[3]);

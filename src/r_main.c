@@ -123,6 +123,7 @@ volatile uint8_t testWdtHang = 0;	//UART E7: main treo -> reset WDT
 static void disMarkTask(void);
 static void chargeGridProtect(void);
 static void __near warnTask(void);
+static uint8_t shortRetryTask(void);
 extern uint8_t buzzWarn;
 //mat luoi khi tu xa dang chay inverter (PWM da bat): vao SYS_DIS giu nguyen PP / PWM, dau ra khong gian doan
 static uint8_t disResume = 0;
@@ -411,30 +412,15 @@ void main(void)
 					sysDis.underBattVolCnt = 0;
 				// output short circuit protect
 				// output short circuit protect: cat cau H, thu lai toi da SHORT_RETRY_MAX lan (loc dong nap tu), qua so lan thi chot loi
-				if (outputShortFlag) {
-					shortQuietCnt = 0;
-					if (shortRetryCnt >= SHORT_RETRY_MAX) {
-						sysDis.PPflag = FALSE;		//ISR giu push pull, chot loi thi tat
-						sysCom.state = SYS_DIS_ERR;
-						sysDis.errCode = 0x04;
-						if (sysDis.errCnt == 0)
-							shortLatchCnt = 0;		//errCnt ve 0 (sau sac) thi dem lai tu dau
-						sysDis.errCnt++;
-						if (++shortLatchCnt >= SHORT_LATCH_MAX)
-							sysDis.errCnt = 4;		//du so dot: ep khoa SYS_STOP o SYS_DIS_ERR
-					} else {
-						if (shortRetryHold < SHORT_RETRY_HOLD_MS)
-							shortRetryHold++;	//giu co de PWMcontrol(0) dung sach cau H
-						else {
-							shortRetryHold = 0;
-							shortRetryCnt++;
-							outputShortFlag = 0;	//PWMcontrol tu khoi dong lai cau H
-						}
-					}
-				} else if (shortQuietCnt < SHORT_RETRY_QUIET_MS) {
-					shortQuietCnt++;
-				} else {
-					shortRetryCnt = 0;
+				if (shortRetryTask()) {
+					sysDis.PPflag = FALSE;		//ISR giu push pull, chot loi thi tat
+					sysCom.state = SYS_DIS_ERR;
+					sysDis.errCode = 0x04;
+					if (sysDis.errCnt == 0)
+						shortLatchCnt = 0;		//errCnt ve 0 (sau sac) thi dem lai tu dau
+					sysDis.errCnt++;
+					if (++shortLatchCnt >= SHORT_LATCH_MAX)
+						sysDis.errCnt = 4;		//du so dot: ep khoa SYS_STOP o SYS_DIS_ERR
 				}
 				//low PP voltage
 				if (checkPP(sysDis.checkPPflag) == TRUE) {
@@ -679,6 +665,9 @@ void main(void)
 					sysDis.underBattVolCnt = 0;
 					autoDisLightMs = 0;
 					autoDisLowVMs = 0;
+					shortRetryCnt = 0;
+					shortRetryHold = 0;
+					shortQuietCnt = 0;
 					memset(overRMScnt, 0, sizeof(overRMScnt));	//du 8 bac (cu: 7, bo sot bac 105%)
 					memcpy(currentADCMAX, currentADCMAXDIS,
 							sizeof(currentADCMAX));
@@ -799,8 +788,9 @@ void main(void)
 							}
 							doneCalcuRMS = 0;
 						}
-						// output short circuit protect
-						if (outputShortFlag) {
+						//ngan mach: thu lai nhu luc mat dien (giu cau H tat 5ms, toi da 2 lan), het luot thi dung tu xa,
+						//chi 1 dot (khong chay lai sau 7s nhu SYS_DIS) de cau H chap that khong chiu them
+						if (shortRetryTask()) {
 							outputShortFlag = 0;
 							sysDis.PPflag = FALSE;
 							sysDis.PWMflag = FALSE;
@@ -897,7 +887,8 @@ void main(void)
 				chargeErrWaitTask();
 				disMarkTask();
 				//ISR ngan mach da tat PP, khong bat lai khi state chua chuyen sang ERR
-				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)) ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull (SYS_DIS: giu push pull khi retry)
+				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)
+						&& ((sysCom.state != SYS_AUTO_DIS) || (sysCom.autoDisState != 3))) ? FALSE : sysDis.PPflag);	//xa / tu xa (case 3): giu push pull khi retry
 				RELAYcontrol(sysDis.relayFlag); 		// control ON/OFF relay
 				phaseCalcu(HV_data.RMS);			//calcu phase for PWM adjust
 				//SYS_CHARGE khong dung HV: ADC do cam bien nhiet thay khe HV. Roi SYS_CHARGE thi doc HV lai ngay
@@ -1032,30 +1023,48 @@ static void disMarkTask(void) {
 	}
 }
 ///////////////////////////
-//bao AQ yeu / inverter hong (co trong log, r_log.c), goi moi vong main. Chi khi co luoi va relay hut (motor chay bang luoi,
-//khach dang dung dieu khien cua): den do sang trong luc motor chay; motor bat dau chay (dong >= 0.5A sau >= 1s dong nho)
-//thi bip 2 tieng (AQ yeu) / 3 tieng (inverter hong), toi da 1 lan / WARN_REPEAT_20MIN (lan dau sau khi khoi dong: keu ngay)
+//bao AQ yeu / inverter hong (co trong log, r_log.c), goi moi vong main. Khi cua chay (dong >= 0.5A trong 1s gan nhat)
+//bang luoi (SYS_CHARGE, relay hut) hoac bang inverter (xa / tu xa, PWM bat): 2 nhip (AQ yeu) / 3 nhip (inverter hong,
+//uu tien) den do + coi, moi nhip WARN_BEEP_MS sang / WARN_BEEP_MS tat, nghi WARN_GAP_MS roi lap. Cua dung 1s thi thoi.
+//Den xanh / vang van theo trang thai (ledUpdate); buzzerUpdate keu theo buzzWarn o BUZZ_CHARGE / BUZZ_DIS
 static void __near warnTask(void) {
-	static uint8_t armed = 0, beeped = 0;
-	static uint16_t last20m = 0;
+	static uint16_t ph = 0;
 	uint8_t f = logWarn();
-	if ((f == 0) || (sysCom.state != SYS_CHARGE) || (sysDis.relayFlag == FALSE)) {
-		armed = 0;
+	uint16_t n;
+	buzzWarn = 0;
+	if ((f == 0) || (currIdleWin >= RELAY_IDLE_WIN_DIS)
+			|| !(((sysCom.state == SYS_CHARGE) && sysDis.relayFlag)
+					|| (((sysCom.state == SYS_DIS) || (sysCom.state == SYS_AUTO_DIS)) && sysDis.PWMflag))) {
+		ph = 0;					//lan cua chay sau bao ngay tu dau
 		return;
 	}
-	if (currIdleWin >= RELAY_IDLE_WIN_DIS) {
-		armed = 1;
-		return;
+	n = (f & LOG_F_INV) ? (3 * 2 * WARN_BEEP_MS) : (2 * 2 * WARN_BEEP_MS);
+	if ((ph < n) && ((ph % (2 * WARN_BEEP_MS)) < WARN_BEEP_MS)) {
+		buzzWarn = 1;
+		LED_RED = 1;
 	}
-	LED_RED = 1;
-	if (armed && (currIdleWin == 0)) {
-		armed = 0;
-		if (!beeped || ((uint16_t) (sysCom.clock.per20minutes - last20m) >= WARN_REPEAT_20MIN)) {
-			beeped = 1;
-			last20m = sysCom.clock.per20minutes;
-			buzzWarn = (f & LOG_F_INV) ? 90 : 60;
+	if (++ph >= n + WARN_GAP_MS)
+		ph = 0;
+}
+//ngan mach luc xa / tu xa: ISR da cat cau H; giu tat SHORT_RETRY_HOLD_MS roi cho chay lai, toi da SHORT_RETRY_MAX lan.
+//Khong ngat trong SHORT_RETRY_QUIET_MS thi xoa bo dem. Tra ve 1 khi het luot (chot loi)
+static uint8_t shortRetryTask(void) {
+	if (outputShortFlag) {
+		shortQuietCnt = 0;
+		if (shortRetryCnt >= SHORT_RETRY_MAX)
+			return 1;
+		if (shortRetryHold < SHORT_RETRY_HOLD_MS)
+			shortRetryHold++;	//giu co de PWMcontrol(0) dung sach cau H
+		else {
+			shortRetryHold = 0;
+			shortRetryCnt++;
+			outputShortFlag = 0;	//PWMcontrol tu khoi dong lai cau H
 		}
-	}
+	} else if (shortQuietCnt < SHORT_RETRY_QUIET_MS)
+		shortQuietCnt++;
+	else
+		shortRetryCnt = 0;
+	return 0;
 }
 ///////////////////////////
 //SYS_CHARGE khi relay hut luoi: ngan mach (co ISR) va qua tai nguong luoi -> SYS_CHARGE_ERR

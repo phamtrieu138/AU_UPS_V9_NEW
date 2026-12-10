@@ -92,19 +92,21 @@ User definitions
 #define AUTO_DIS_SETTLE_MS	120000UL	//tai nho on dinh 2 phut moi xet ap
 #define AUTO_DIS_END_MS		240000UL	//ap thap lien tuc 4 phut
 #define AUTO_DIS_VMIN_LOAD	2300	//bat ke tai: longRMS < 23.0V trong 2s thi ngat
-//bao AQ yeu bang R* (Document/phan_tich_binh_yeu.md muc 12). R* = (Vtruoc - Vtai) x RS_SCALE / Iac, don vi tuong doi,
-//chi so voi so goc cua chinh may. Chi nhan lan chay thoa het dieu kien duoi (uu tien bao la dung, chap nhan bo sot)
-#define RS_SCALE			150		//thuc te 148 (chia 16 bit, r_log.c); binh tot cap 1 (cua thu nghiem) ~42
-#define RS_REST_W			3000	//nghi truoc lan chay >= 3000 cua so 20ms (60s): nghi ngan Vtruoc chua hoi -> R* thap gia
-#define RS_MIN_MIN			3		//>= 3 phut (bootMin) tu luc vao phien: bo ap be mat sau float (+20%)
-#define RS_MAX_AS			380		//da xa <= 380 A.s AC (~1 Ah DC) trong phien: xa sau R* tang (+10% sau 3-4 Ah)
-									//so goc = trung vi 3 lan hop le dau
-#define RS_WEAK_X			2		//bao yeu: trung vi 3 lan gan nhat >= 2 x goc (cap hong nang do duoc ~2.3-3x)
-#define RS_NEWBAT_X10		7		//3 lan lien tiep <= 0.7 x goc -> thay binh moi: lay lai goc, xoa co yeu
+//bao AQ yeu (Document/phan_tich_binh_yeu.md muc 12): bi cat 0x03 khi moi xa < BATT_WEAK_AS A.s AC (dem dong AC ra)
+//trong phien bat dau tu float -> co AQ yeu. Xa >= BATT_WEAK_AS, co motor chay, khong bi cat -> dat, xoa co.
+//A.s AC x K (~9.5, dong DC / dong AC khi motor chay) = A.s DC. Cap AQ moi (thu 2026-12-10): ~5.1 Ah DC o dong motor
+#if C750
+	#define BATT_WEAK_AS	568		//1.5 Ah DC (~30% cap moi) = 1.5 x 3600 / 9.5
+#else
+	#define BATT_WEAK_AS	0		//C1200: chua co so lieu AQ -> chi ghi log, khong bao
+#endif
+#define BATT_CUT_IMAX		(OUTPUT_DIS_OVERLOAD2 * 6 / 5)	//dong luc cat > 120% (cua ket / ghi motor) -> khong ket luan
 #define INV_SHORT_PWM_MS	500		//ngan mach chot loi 0x04 bat dau trong 500ms dau sau khi bat PWM = loi cau H
 #define INV_PP_VBAT_MIN		2000	//loi PP chi tinh inverter hong khi Vbat >= 20V (Vbat thap / mat binh / dut cau chi thi khong)
 #define INV_OK_PWM_MS		60000	//PWM chay lien tuc 60s khong loi -> xoa co inverter hong
-#define WARN_REPEAT_20MIN	72		//bip bao toi da 1 lan / 72 x 20 phut (1 ngay)
+#define INV_GRID_CHECK_MS	10000	//tu xa chot ngan mach luc bat PWM -> ve luoi 10s khong loi moi dat co inverter hong
+#define WARN_GAP_MS			10000	//bao khi cua chay: 2 / 3 nhip (den do + coi) roi nghi 10s, lap lai den khi cua dung
+#define WARN_BEEP_MS		150		//1 nhip: keu / sang 150ms, tat 150ms
 //bao ve relay: chi nha relay khoi luoi khi dong ra nho (cua dung yen, cat 0.5A khong ho quang)
 #define RELAY_IDLE_CURR		50		//out_curr_data.RMS < 50 (0.5A AC) la dong nho
 #define RELAY_IDLE_WIN_DIS	50		//DIS_WAIT (luoi sut): dong nho lien tuc 50 cua so RMS (~1s)

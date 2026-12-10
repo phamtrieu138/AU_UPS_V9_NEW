@@ -35,6 +35,10 @@ LOST_RMS = 50           # 0,50A
 LOST_HV = 100           # HV còn >= 100V (tụ giữ) → không phải PP chập (PP chập thì HV về ~0)
 VB_PWM_OK = 21.0        # Vbat 150 ms sau khi bật PP còn >= 21V → nguồn bình còn tốt
 K_DC_AC = 9.5           # dòng DC bình / dòng AC ra khi motor chạy (giả định, Document/phan_tich_binh_yeu.md mục 3)
+BATT_WEAK_AS = 568      # A·s AC: ngưỡng báo AQ yếu (C750), r_cg_userdefine.h
+BRES = {1: "BỊ CẮT 0x03 SỚM → AQ YẾU",
+        2: "bị cắt 0x03 nhưng không kết luận (đã xả đủ / bình chưa đầy / dòng lớn / C750 = 0)",
+        3: "ĐẠT (xả ≥ ngưỡng, có motor, không bị cắt)"}
 
 # nhóm chẩn đoán (tóm tắt ở đầu báo cáo)
 CAT = {
@@ -145,16 +149,8 @@ def decode_counters(img):
         "Đỉnh dòng lớn nhất từng gặp: ADC %d%s" % (c["peak"], " (bão hòa)" if c["peak"] >= 508 else ""),
     ]
     if len(r) >= 64:                   # báo AQ yếu / inverter hỏng (Document/phan_tich_binh_yeu.md mục 12)
-        c.update(rb=list(r[30:33]), rbase=r[33], rn=r[34], rlow=r[35], flag=r[36])
+        c["flag"] = r[30]
         lines.append("Cờ báo khách: %s" % warn_txt(c["flag"]))
-        rb = [x for x in c["rb"][3 - min(c["rn"], 3):]] if c["rn"] else []
-        if c["rbase"]:
-            lines.append("R* (đơn vị tương đối của máy): gốc %d, ngưỡng báo yếu %d; %d lần gần nhất sau khi có gốc: %s%s" % (
-                c["rbase"], c["rbase"] * 2, len(rb), " ".join(str(x) for x in rb) or "--",
-                ("; %d lần liên tiếp thấp (thay bình?)" % c["rlow"]) if c["rlow"] else ""))
-        else:
-            lines.append("R*: chưa có số gốc (đã có %d / 3 lần đo hợp lệ: %s)" % (
-                c["rn"], " ".join(str(x) for x in rb) or "--"))
     return c, lines
 
 
@@ -247,9 +243,9 @@ def batt_lines(r, reason):
     o.append(run_txt(r[47:52], "  lần chạy đầu (≥ 2 phút)"))
     if reason not in (0xFD, 0xFF) and r[52] != 0xFF:
         o.append(run_txt(r[52:57], "  lần chạy cuối") + ", lúc đã xả %.2f Ah" % (u16(r, 57) * K_DC_AC / 3600))
-    if reason not in (0xFD, 0xFF) and r[60] != 0xFF:   # FW có báo AQ yếu: R* firmware tính, gốc, cờ lúc đóng phiên
-        o.append("  R* firmware: lần hợp lệ cuối %s, gốc %s, cờ %s" % (
-            "--" if r[59] == 0xFF else r[59], r[60] if r[60] else "chưa có", warn_txt(r[61] if r[61] != 0xFF else 0)))
+    if reason not in (0xFD, 0xFF) and r[59] != 0xFF:   # FW có báo AQ yếu: cờ + kết quả xét AQ lúc đóng phiên
+        o.append("  Xét AQ (ngưỡng %.1f Ah DC): %s; cờ lúc đóng phiên: %s" % (
+            BATT_WEAK_AS * K_DC_AC / 3600, BRES.get(r[60], "không kết luận (không bị cắt, xả chưa đủ)"), warn_txt(r[59])))
     return o
 
 

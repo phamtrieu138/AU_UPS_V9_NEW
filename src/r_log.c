@@ -95,9 +95,11 @@ uint8_t disRsCnt, disRsCntN;
 #define SE_VEND		46		/* ma Vbat luc dong nho cuoi phien */
 #define SE_RUN1		47		/* lan chay dau sau >= 2 phut: Vtruoc, Vtai, Iac/0.02A, nghi (x5.1s), phut trong phien */
 #define SE_RUNL		52		/* lan chay cuoi: 5 byte nhu tren + A.s luc do (16 bit) */
-#define SE_RS		59		/* R* hop le cuoi cung trong phien (0xFF: khong co) */
-#define SE_RBASE	60		/* so goc R* luc dong phien (0: chua co) */
-#define SE_FLAG		61		/* co LOG_F_* luc dong phien */
+#define SE_FLAG		59		/* co LOG_F_* luc dong phien */
+#define SE_BRES		60		/* ket qua xet AQ trong phien: BR_* (0xFF: khong ket luan) */
+#define BR_WEAK		1		/* cat 0x03 som (< BATT_WEAK_AS) -> dat co AQ yeu */
+#define BR_CUT_OK	2		/* cat 0x03 nhung khong ket luan (da xa du / binh chua day / dong lon / C750 = 0) */
+#define BR_PASS		3		/* xa >= BATT_WEAK_AS, co motor chay, khong cat: dat */
 #define RUN_CAP_W	45		/* chup lan chay o cua so thu 45 (0.9s): binh hong nang sut < 19.2V bi cat 0x03 sau ~1s */
 #define RUN_AVG_W	25		/* Vtai / Iac = trung binh cua so 21..45 (0.4-0.9s, bo dong khoi dong ~0.2s) */
 #define RUN_MIN_RMS	150		/* Iac trung binh > 1.5A moi tinh la motor chay */
@@ -124,11 +126,7 @@ uint8_t disRsCnt, disRsCntN;
 #define C_DEAD		28
 #define C_PEAK		29
 /* bao AQ yeu / inverter hong (ban 64 B) */
-#define C_RB		30		/* 3 byte: 3 lan R* hop le gan nhat (cu truoc) */
-#define C_RBASE		33		/* so goc R* (0: chua co) */
-#define C_RN		34		/* so lan da co trong C_RB (0..3) */
-#define C_RLOW		35		/* so lan lien tiep R* <= 0.7 x goc */
-#define C_FLAG		36		/* LOG_F_* */
+#define C_FLAG		30		/* LOG_F_* (byte 31-61 du phong) */
 
 /* ------------------------------------------------------------------ bien ngoai */
 extern sysCommon_t sysCom;
@@ -181,8 +179,11 @@ static uint16_t burstMs = 0, burstCut0 = 0, lastShortMin = 0;
 static uint8_t sessOpen = 0, sessErr = 0, adReason = 0, adPending = 0, sessNrec;
 static uint16_t sessMs = 0, sessMin0, sessVbMin, sessHvMin, sessHvMax, sessRmsMax;
 /* so lieu binh trong phien, dem theo cua so RMS 20ms (logCycIdx). Lan cuoi / tong giu RAM, chep luc dong phien */
-static uint8_t bCyc, bN, bVend, bRunW, bLast[7], bFloat, bRs;
-static uint16_t bAcc, bAs, bIdleW, bVsum, bIsum, burstPwm;
+static uint8_t bCyc, bN, bVend, bRunW, bLast[7], bFloat, bCut, bRes;
+static uint16_t bAcc, bAs, bIdleW, bVsum, bIsum;
+/* inverter hong: thoi diem bat dau dot ngan mach; tu xa chot ngan mach luc bat PWM -> cho phan xu phia luoi */
+static uint16_t burstPwm, invPendMs;
+static uint8_t invPend = 0;
 /* phien xa chet dot ngot phat hien luc khoi dong */
 static uint8_t deadPos = 0xFF;
 
@@ -581,7 +582,9 @@ static void __near takeCapture(void) {
 	burstOpen = 1;
 	burstMs = 0;
 	burstCut0 = (uint16_t) (logCutTotal - 1);
-	burstPwm = sysDis.PWMflag ? pwmMs : 0xFFFF;	/* relay con hut luoi (PWM chua bat): khong phai loi cau H */
+	/* relay con hut luoi: dong cua tai qua luoi, khong phai cau H (0xFFFF). Relay nha, PWM chua bat (cau H tat) ma co
+	 * dong ra: cau H da chet (0). Dang chay PWM: so ms tu luc bat */
+	burstPwm = sysDis.relayFlag ? 0xFFFF : (sysDis.PWMflag ? pwmMs : 0);
 	if (sessOpen)
 		setOnce(&sl[S_SESS].img[SE_MIL + 5], sat8(sessMs / 50));
 	if (sl[S_SHORT].st != 0) {		/* ban truoc chua ghi xong: dot nay chi dem */
@@ -616,6 +619,11 @@ static void __near burstEnd(uint8_t res) {
 	uint8_t *p = sl[S_SHORT].img;
 	burstOpen = 0;
 	cntReq = 1;
+	/* tu xa chot ngan mach (sau retry) luc bat PWM: chua dat co, ve luoi 10s khong cat moi dat (logTask) */
+	if ((res == LOG_SR_AUTODIS) && (burstPwm < INV_SHORT_PWM_MS)) {
+		invPend = 1;
+		invPendMs = 0;
+	}
 	if (res == LOG_SR_CHARGE)
 		cInc(C_SCHG);
 	else if (res >= LOG_SR_AUTODIS || res == LOG_SR_RECOVER) {
@@ -626,7 +634,7 @@ static void __near burstEnd(uint8_t res) {
 		cInc(C_LATCH);
 		if (res == LOG_SR_STOP)
 			cInc(C_STOP);
-		/* chot loi sau du retry, bat dau ngay sau khi bat PWM (chua kip co tai) = cau H / ngan mach that */
+		/* xa chot loi sau du retry, bat dau < 500ms sau khi bat PWM (chua kip co tai) hoac luc PWM chua bat = cau H hong */
 		if (burstPwm < INV_SHORT_PWM_MS)
 			cnt[C_FLAG] |= LOG_F_INV;
 	}
@@ -728,7 +736,8 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 		bRunW = 0;
 		bAcc = 0;
 		bAs = 0;
-		bRs = 0xFF;
+		bCut = 0;
+		bRes = 0xFF;
 		bFloat = (sysCharg.chargeState == 2);	/* binh day (float / tu xa) luc bat dau phien */
 		memset(bLast, 0xFF, sizeof(bLast));
 		return;
@@ -748,9 +757,8 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 		p[SE_NRUN] = bN;
 		p[SE_VEND] = bVend;
 		memcpy(&p[SE_RUNL], bLast, sizeof(bLast));
-		p[SE_RS] = bRs;
-		p[SE_RBASE] = cnt[C_RBASE];
 		p[SE_FLAG] = cnt[C_FLAG];
+		p[SE_BRES] = bRes;
 		if (sl[S_SESS].st == 1)
 			closeSlot(S_SESS);
 		sessOpen = 0;
@@ -796,55 +804,40 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 	}
 }
 
-/* 1 lan R* hop le. 3 lan hop le gan nhat (C_RB): chua co goc -> goc = trung vi 3 lan dau; co goc -> trung vi
- * >= RS_WEAK_X x goc thi dat co AQ yeu. 3 lan lien tiep <= 0.7 x goc = thay binh: lay lai goc, xoa co */
-static void rsNew(uint8_t rs) {
-	uint8_t *b = &cnt[C_RB];
-	uint8_t base = cnt[C_RBASE], lo, hi;
-#ifdef SIM_TRACE
-	extern void simTrace(uint8_t rs, const uint8_t *c);	/* chi test PC (tools/test_log) */
-	simTrace(rs, cnt);
-#endif
-	bRs = rs;
-	cntReq = 1;
-	if (base && ((uint16_t) rs * 10 <= (uint16_t) base * RS_NEWBAT_X10)) {
-		if (++cnt[C_RLOW] >= 3) {
-			cnt[C_RBASE] = 0;
-			cnt[C_RN] = 0;
-			cnt[C_RLOW] = 0;
-			cnt[C_FLAG] &= (uint8_t) ~LOG_F_WEAK;
-		}
+/* AQ yeu: bi cat 0x03 (xa: Vbat < vbatMIN 1s; tu xa: longRMS < AUTO_DIS_VMIN_LOAD) khi phien dang mo.
+ * Phien bat dau tu float, moi xa < BATT_WEAK_AS A.s AC, dong luc cat <= BATT_CUT_IMAX (khong phai cua ket) -> co AQ yeu */
+static void battCut(void) {
+	if (!sessOpen || bCut)
 		return;
-	}
-	cnt[C_RLOW] = 0;
-	b[0] = b[1];
-	b[1] = b[2];
-	b[2] = rs;
-	if (cnt[C_RN] < 3)
-		cnt[C_RN]++;
-	if (cnt[C_RN] < 3)
-		return;
-	lo = (b[0] < b[1]) ? b[0] : b[1];		/* trung vi 3 = max(min(a, b), min(max(a, b), c)) */
-	hi = (b[0] < b[1]) ? b[1] : b[0];
-	if (hi > rs)
-		hi = rs;
-	if (lo < hi)
-		lo = hi;
-	if (base == 0) {
-		cnt[C_RBASE] = lo;
-		cnt[C_RN] = 0;
-	} else if (lo >= (uint16_t) base * RS_WEAK_X)
+	bCut = 1;
+	bRes = BR_CUT_OK;
+#if BATT_WEAK_AS
+	if (bFloat && (bAs < BATT_WEAK_AS) && (out_curr_data.RMS <= BATT_CUT_IMAX)) {
+		bRes = BR_WEAK;
 		cnt[C_FLAG] |= LOG_F_WEAK;
+		cntReq = 1;
+	}
+#endif
 }
 /* so lieu binh, goi moi cua so RMS 20ms khi phien xa dang mo */
 static void battWin(void) {
 	uint8_t *p = sl[S_SESS].img;
-	uint16_t r = out_curr_data.RMS, dv;
+	uint16_t r = out_curr_data.RMS;
 	bAcc += r;						/* 0.01A x 20ms; 5000 = 1 A.s */
 	if (bAcc >= 5000) {
 		bAcc -= 5000;
 		bAs++;
 	}
+#if BATT_WEAK_AS
+	/* dat: da xa >= BATT_WEAK_AS ma chua bi cat, co motor chay (khong can binh day) -> xoa co AQ yeu (vd da thay binh) */
+	if ((bAs >= BATT_WEAK_AS) && !bCut && bN && (bRes == 0xFF)) {
+		bRes = BR_PASS;
+		if (cnt[C_FLAG] & LOG_F_WEAK) {
+			cnt[C_FLAG] &= (uint8_t) ~LOG_F_WEAK;
+			cntReq = 1;
+		}
+	}
+#endif
 	if (r < RELAY_IDLE_CURR) {
 		if (bRunW) {				/* vua het lan chay: dem nghi lai tu dau */
 			bRunW = 0;
@@ -876,16 +869,6 @@ static void battWin(void) {
 	bN++;
 	if ((p[SE_RUN1] == 0xFF) && (bLast[4] >= 2))
 		memcpy(&p[SE_RUN1], bLast, 5);
-	/* R* chi lay khi: phien bat dau tu float, chay bang inverter (relay nha, PWM bat truoc lan chay, khong cat
-	 * ngan mach trong lan chay), nghi >= 60s, >= 3 phut vao phien, xa chua nhieu (nghi >= 60s nen bVend da co) */
-	if (!bFloat || !sysDis.PWMflag || sysDis.relayFlag || (pwmMs < RUN_CAP_W * 20 + 1000)
-			|| (sinceCut < RUN_CAP_W * 20) || (bIdleW < RS_REST_W) || (bLast[4] < RS_MIN_MIN)
-			|| (bAs > RS_MAX_AS))
-		return;
-	/* R* = dV x RS_SCALE / I ~ (4 x dV) / (I / 37) (he so 148): chia 16 bit, I / 37 >= 50 nen sai so lam tron <= 2% */
-	dv = (uint16_t) bVend * RUN_AVG_W;
-	dv = (dv > bVsum) ? (uint16_t) ((uint16_t) (dv - bVsum) * 4 / (bIsum / (RS_SCALE / 4))) : 1;
-	rsNew((dv > 254) ? 254 : ((dv == 0) ? 1 : (uint8_t) dv));
 }
 
 /* ================================================================== dump / xoa */
@@ -1036,7 +1019,7 @@ void __near logTask(void) {
 		}
 		if (sysDis.PWMflag && (pwmMs < 65535))
 			pwmMs++;
-		if ((pwmMs == INV_OK_PWM_MS) && (cnt[C_FLAG] & LOG_F_INV)) {
+		if ((pwmMs == INV_OK_PWM_MS) && (cnt[C_FLAG] & LOG_F_INV) && on) {
 			cnt[C_FLAG] &= (uint8_t) ~LOG_F_INV;	/* inverter chay lien tuc 60s khong loi */
 			cntReq = 1;
 		}
@@ -1104,7 +1087,7 @@ void __near logTask(void) {
 			else if (adShort)
 				burstEnd(LOG_SR_AUTODIS);
 			else if (sinceCut >= BURST_QUIET_MS)
-				burstEnd((st == SYS_DIS) ? LOG_SR_RECOVER : LOG_SR_OTHER);
+				burstEnd(((st == SYS_DIS) || (st == SYS_AUTO_DIS)) ? LOG_SR_RECOVER : LOG_SR_OTHER);
 		}
 	}
 	adShort = 0;
@@ -1117,6 +1100,7 @@ void __near logTask(void) {
 					faultEvent(1, prevState, C_OV01);
 					break;
 				case 3:
+					battCut();
 					faultEvent(3, prevState, C_UV03);
 					break;
 				case 5:
@@ -1134,8 +1118,21 @@ void __near logTask(void) {
 			ppEvent(SYS_AUTO_DIS);
 		else if (adPending == LOG_AD_OVERLOAD)
 			faultEvent(1, SYS_AUTO_DIS, C_OV01);
-		else if (adPending == LOG_AD_VMIN)
+		else if (adPending == LOG_AD_VMIN) {
+			battCut();
 			faultEvent(3, SYS_AUTO_DIS, C_UV03);
+		}
+		/* phan xu sau khi tu xa chot ngan mach: luoi cung loi (ngan mach / qua tai) -> loi o tai; mat luoi -> bo;
+		 * relay hut luoi INV_GRID_CHECK_MS khong loi -> cau H hong */
+		if (invPend) {
+			if ((st == SYS_CHARGE_ERR) || isDis(st))
+				invPend = 0;
+			else if ((st == SYS_CHARGE) && sysDis.relayFlag && (++invPendMs >= INV_GRID_CHECK_MS)) {
+				invPend = 0;
+				cnt[C_FLAG] |= LOG_F_INV;
+				cntReq = 1;
+			}
+		}
 		if (cntReq)
 			cntSave();
 		/* xoa san block su kien luc ranh (dang nap on dinh, co luoi) */
