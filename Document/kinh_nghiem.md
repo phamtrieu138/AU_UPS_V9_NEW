@@ -628,3 +628,16 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - Bộ test PC (`tools/test_log`) đã không build được từ khi thêm `disResumeBoot` (`sim.c` thiếu biến). Đã sửa. Mỗi lần thêm biến ngoài cho `r_log.c` phải chạy lại `run_tests.sh`.
   - Cần `ziglang` (`pip install --target <thư mục> ziglang`, rồi đặt `PYTHONPATH`).
 - **Lưu ý khi thử trên bo:** firmware chỉ đo khi phiên xả bắt đầu từ float (`chargeState` = 2). Vừa nạp code thì máy chạy bulk / hấp thu khoảng 4 h. Rút lưới lúc đó thì không có số đo nào, không phải lỗi.
+
+## 20. Bỏ báo AQ yếu theo R\*, chuyển sang dung lượng ở dòng motor (2026-12-10, nhánh `feature/bao-binh-yeu`)
+
+- **Vì sao bỏ R\*:**
+  - R\* phụ thuộc tải. Cùng một bình (cặp 3), đèn 100 W cho R\* khoảng 2 lần motor, tức chạm ngưỡng báo dù bình không đổi.
+  - Số gốc lấy nhầm tải (khách thử, nhà máy thử) thì hỏng cả phép so.
+  - R\* không bắt được cặp 3.
+- **Thay bằng "cắt `0x03` sớm":** bị bảo vệ AQ yếu cắt khi mới dùng < 1,5 Ah ở dòng motor thì báo. Không cần số gốc, không phụ thuộc loại tải.
+  - Mốc bình mới (cặp 4) khoảng 5,1 Ah. Cặp 2 và cặp 3 bị cắt dưới 0,8 Ah.
+- **Bài học:**
+  - Chỉ số dùng để báo phải so được giữa các lần đo **mà không cần biết tải**, hoặc tải phải cố định (tải giả).
+  - Trước khi chốt một chỉ số, thử thay loại tải trên cùng một bình xem chỉ số đổi bao nhiêu.
+- **Phụ:** bộ phát lại CSV (`sim csv`) từng đọc nhầm cột `day` thành `err`, nên mọi lần cắt `0x03` bị bỏ qua. Khi kết quả phát lại "không có gì xảy ra", kiểm lại bộ đọc trước khi kết luận về firmware.
