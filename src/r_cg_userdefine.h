@@ -101,6 +101,7 @@ User definitions
 	#define BATT_WEAK_AS	0		//C1200: chua co so lieu AQ -> chi ghi log, khong bao
 #endif
 #define BATT_CUT_IMAX		(OUTPUT_DIS_OVERLOAD2 * 6 / 5)	//dong luc cat > 120% (cua ket / ghi motor) -> khong ket luan
+//#define TEST_NO_FLOAT_CHECK	//test: bo dieu kien phien xa phai bat dau tu float (AQ nap day o ngoai). BAN PHAT HANH PHAI TAT
 #define INV_SHORT_PWM_MS	500		//ngan mach chot loi 0x04 bat dau trong 500ms dau sau khi bat PWM = loi cau H
 #define INV_PP_VBAT_MIN		2000	//loi PP chi tinh inverter hong khi Vbat >= 20V (Vbat thap / mat binh / dut cau chi thi khong)
 #define INV_OK_PWM_MS		60000	//PWM chay lien tuc 60s khong loi -> xoa co inverter hong

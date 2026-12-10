@@ -738,7 +738,11 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 		bAs = 0;
 		bCut = 0;
 		bRes = 0xFF;
+#ifdef TEST_NO_FLOAT_CHECK
+		bFloat = 1;							/* test: AQ nap day ngoai, khong can float truoc khi xa */
+#else
 		bFloat = (sysCharg.chargeState == 2);	/* binh day (float / tu xa) luc bat dau phien */
+#endif
 		memset(bLast, 0xFF, sizeof(bLast));
 		return;
 	}
