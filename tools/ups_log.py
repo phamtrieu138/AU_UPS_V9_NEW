@@ -103,15 +103,32 @@ def minutes(b, o=3):
 
 
 # ============================================================================ bộ đếm
-def decode_counters(img):
+def find_counter(img, ln):
+    """Bản bộ đếm hợp lệ có seq mới nhất, bản dài ln byte (64: FW có báo AQ yếu, 32: FW trước)."""
     best = None
-    for i in range(32):
-        r = img[3072 + i * 32: 3072 + i * 32 + 32]
-        if r[0] != 0xC5 or crc16(r[:30]) != u16(r, 30):
+    for i in range(1024 // ln):
+        r = img[3072 + i * ln: 3072 + i * ln + ln]
+        if r[0] != 0xC5 or crc16(r[:ln - 2]) != u16(r, ln - 2):
             continue
         sq = u16(r, 1)
         if best is None or (((sq - best[0]) & 0xFFFF) < 0x8000 and sq != best[0]):
             best = (sq, r)
+    return best
+
+
+def warn_txt(f):
+    s = []
+    if f & 1:
+        s.append("AQ YẾU")
+    if f & 2:
+        s.append("INVERTER HỎNG")
+    return ", ".join(s) if s else "không"
+
+
+def decode_counters(img):
+    best = find_counter(img, 64)
+    if best is None:
+        best = find_counter(img, 32)
     if best is None:
         return None, ["Chưa có bản ghi bộ đếm (máy chưa gặp sự kiện nào kể từ khi xóa log)."]
     r = best[1]
@@ -127,6 +144,17 @@ def decode_counters(img):
         "Reset: WDT %d, LVD %d, khác %d    Phiên xả chết đột ngột: %d" % (c["wdt"], c["lvd"], c["roth"], c["dead"]),
         "Đỉnh dòng lớn nhất từng gặp: ADC %d%s" % (c["peak"], " (bão hòa)" if c["peak"] >= 508 else ""),
     ]
+    if len(r) >= 64:                   # báo AQ yếu / inverter hỏng (Document/phan_tich_binh_yeu.md mục 12)
+        c.update(rb=list(r[30:33]), rbase=r[33], rn=r[34], rlow=r[35], flag=r[36])
+        lines.append("Cờ báo khách: %s" % warn_txt(c["flag"]))
+        rb = [x for x in c["rb"][3 - min(c["rn"], 3):]] if c["rn"] else []
+        if c["rbase"]:
+            lines.append("R* (đơn vị tương đối của máy): gốc %d, ngưỡng báo yếu %d; %d lần gần nhất sau khi có gốc: %s%s" % (
+                c["rbase"], c["rbase"] * 2, len(rb), " ".join(str(x) for x in rb) or "--",
+                ("; %d lần liên tiếp thấp (thay bình?)" % c["rlow"]) if c["rlow"] else ""))
+        else:
+            lines.append("R*: chưa có số gốc (đã có %d / 3 lần đo hợp lệ: %s)" % (
+                c["rn"], " ".join(str(x) for x in rb) or "--"))
     return c, lines
 
 
@@ -219,6 +247,9 @@ def batt_lines(r, reason):
     o.append(run_txt(r[47:52], "  lần chạy đầu (≥ 2 phút)"))
     if reason not in (0xFD, 0xFF) and r[52] != 0xFF:
         o.append(run_txt(r[52:57], "  lần chạy cuối") + ", lúc đã xả %.2f Ah" % (u16(r, 57) * K_DC_AC / 3600))
+    if reason not in (0xFD, 0xFF) and r[60] != 0xFF:   # FW có báo AQ yếu: R* firmware tính, gốc, cờ lúc đóng phiên
+        o.append("  R* firmware: lần hợp lệ cuối %s, gốc %s, cờ %s" % (
+            "--" if r[59] == 0xFF else r[59], r[60] if r[60] else "chưa có", warn_txt(r[61] if r[61] != 0xFF else 0)))
     return o
 
 

@@ -1,7 +1,8 @@
 /***********************************************************************************************************************
 * File Name    : r_log.h
 * Description  : Log loi vao data flash (4 KB). Xem Document/ke_hoach_log_flash.md
-*                Block 0-2: vong su kien 64 B/ban (48 ban). Block 3: bo dem tich luy 32 B/ban.
+*                Block 0-2: vong su kien 64 B/ban (48 ban). Block 3: bo dem tich luy 64 B/ban (16 ban;
+*                FW truoc 32 B/ban, logInit chuyen doi).
 ***********************************************************************************************************************/
 #ifndef R_LOG_H
 #define R_LOG_H
@@ -80,5 +81,10 @@ void __near logAutoDisEnd(uint8_t reason);	//goi truoc backToChargeSystem() tron
 uint8_t __near logBusy(void);				//1: flash dang chay lenh -> khong __halt()
 uint8_t __near logDumping(void);			//1: dang dump -> khong gui khung test
 uint8_t __near logStatus(void);			//byte trang thai cho khung UART
+
+/* co bao khach (luu trong ban ghi bo dem, Document/phan_tich_binh_yeu.md muc 12) */
+#define LOG_F_WEAK		0x01		//AQ yeu: trung vi 3 lan R* hop le >= RS_WEAK_X x so goc
+#define LOG_F_INV		0x02		//inverter hong: PP chet / ngan mach chot ngay luc bat PWM
+uint8_t logWarn(void);						//co hien tai (LOG_F_*)
 
 #endif

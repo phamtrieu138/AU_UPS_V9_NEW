@@ -21,6 +21,7 @@ battMin_t battMinCal;
 volatile uint16_t g_uart0_tx_count;
 const uint8_t overRMScntMAX[8] = { 2, 4, 6, 7, 8, 9, 11, 12 };
 int16_t battTempX10(void) { return 315; }
+uint8_t disResumeBoot;
 /* bien ISR (ban that o r_cg_adc_user.c) */
 volatile int8_t logPre[LOG_PRE_N];
 volatile uint8_t logPreIdx;
@@ -469,6 +470,314 @@ static void s_reboot(void) {
 	charge(4000);
 }
 
+/* ---------------- bao AQ yeu (R*) / inverter hong */
+/* ban bo dem 64 B moi nhat trong flash (NULL: khong co) */
+static const uint8_t *cntRec(void) {
+	const uint8_t *best = NULL, *p;
+	int i;
+	uint16_t sq, bsq = 0;
+	for (i = 0; i < 16; i++) {
+		p = &simFlash[3072 + i * 64];
+		if (p[0] != LOG_T_CNT)
+			continue;
+		sq = (uint16_t) (p[1] | p[2] << 8);
+		if (!best || (int16_t) (sq - bsq) > 0) {
+			best = p;
+			bsq = sq;
+		}
+	}
+	return best;
+}
+static void showR(const char *tag) {
+	const uint8_t *c = cntRec();
+	if (!c) {
+		printf("%s: chua co ban bo dem 64B\n", tag);
+		return;
+	}
+	printf("%s: R* gan nhat %d %d %d, goc %d, n %d, thap %d, co 0x%02X (logWarn 0x%02X)\n", tag,
+			c[30], c[31], c[32], c[33], c[34], c[35], c[36], logWarn());
+}
+static void expect(int ok, const char *m) {
+	if (!ok)
+		fail(m);
+}
+/* 1 cua so RMS 20 ms: Vbat, dong ra giu nguyen, roi doi logCycIdx nhu ISR */
+static void win(uint16_t vb, uint16_t cur) {
+	int k;
+	for (k = 0; k < 20; k++) {
+		Vbat_data.RMS = vb;
+		out_curr_data.RMS = cur;
+		tick();
+	}
+	logCycIdx = (uint8_t) ((logCycIdx + 1) & (LOG_CYC_N - 1));
+}
+/* vao xa tu float, cho PWM bat, nghi tai nho idleS giay */
+static void rsSession(int idleS) {
+	sysCharg.chargeState = 2;
+	disStart();
+	dis(3000, 0);
+	while (idleS--) {
+		int k;
+		for (k = 0; k < 50; k++)
+			win(2610, 10);
+	}
+}
+/* nghi restW cua so (Vbat vpre), motor chay runW cua so (Vbat vtai, dong iac 0.01A) */
+static void motor(int restW, uint16_t vpre, uint16_t vtai, uint16_t iac, int runW) {
+	while (restW--)
+		win(vpre, 10);
+	while (runW--)
+		win(vtai, iac);
+	win(vpre, 10);
+}
+static void endSession(void) {
+	charge(4000);
+	run(500);
+}
+/* binh tot: Vtruoc 26.10V, Vtai 23.20V, 3.6A -> R* = 58 x 100 / 120 = 48. Lan khong hop le phai bi bo */
+static void s_rsgood(void) {
+	boot(0);
+	charge(3500);
+	rsSession(0);
+	motor(3100, 2610, 2320, 360, 100);	/* ~1 phut vao phien (< 3 phut): bo (ap be mat) */
+	{ int k; for (k = 0; k < 3 * 60 * 50; k++) win(2610, 10); }	/* them 3 phut */
+	motor(3100, 2610, 2320, 360, 40);	/* chay 0.8s < 0.9s: khong chup */
+	motor(1000, 2610, 2320, 360, 100);	/* nghi 20s sau lan chay ngan: bo */
+	motor(3100, 2610, 2320, 120, 100);	/* 1.2A < 1.5A: khong tinh motor */
+	showR("sau cac lan khong hop le");
+	{ const uint8_t *c = cntRec(); expect(!c || c[34] == 0 || c[34] == 0xFF, "lan khong hop le bi tinh vao R*"); }
+	motor(3100, 2610, 2320, 360, 100);
+	motor(3100, 2610, 2330, 360, 100);	/* R* 47 */
+	motor(3100, 2610, 2310, 360, 100);	/* R* 50 */
+	endSession();
+	showR("binh tot 3 lan");
+	{ const uint8_t *c = cntRec(); expect(c && c[33] >= 46 && c[33] <= 50, "so goc R* sai"); }
+	expect(logWarn() == 0, "binh tot ma co bao");
+}
+/* relay con hut luoi (DIS_WAIT) / session khong tu float: khong tinh */
+static void s_rsnotfloat(void) {
+	boot(0);
+	charge(3500);
+	sysCharg.chargeState = 0;
+	disStart();
+	dis(3000, 0);
+	sysCharg.chargeState = 2;			/* doi sau khi mo phien: khong anh huong */
+	{ int k; for (k = 0; k < 4 * 60 * 50; k++) win(2610, 10); }
+	motor(3100, 2610, 1900, 360, 100);
+	motor(3100, 2610, 1900, 360, 100);
+	motor(3100, 2610, 1900, 360, 100);
+	endSession();
+	showR("phien khong bat dau tu float");
+	expect(logWarn() == 0, "phien khong tu float van tinh R*");
+}
+/* da xa nhieu trong phien (> RS_MAX_AS) / motor chay luc relay con hut luoi (PWM chua bat): khong tinh */
+static void s_rsexcl(void) {
+	const uint8_t *c;
+	int k;
+	boot(0);
+	charge(3500);
+	sysCharg.chargeState = 2;
+	disStart();
+	for (k = 0; k < 3 * 50; k++)		/* DIS_WAIT relay hut: motor chay bang luoi 3s */
+		win(2610, 360);
+	dis(3000, 0);
+	for (k = 0; k < 4 * 60 * 50; k++)	/* tai 2A trong 4 phut = 480 A.s */
+		win(2550, 200);
+	motor(3100, 2550, 2000, 360, 100);
+	motor(3100, 2550, 2000, 360, 100);
+	motor(3100, 2550, 2000, 360, 100);
+	endSession();
+	c = cntRec();
+	showR("xa nhieu / relay hut luoi");
+	expect(!c || c[34] == 0, "lan chay sau khi xa nhieu / luc relay hut van tinh R*");
+}
+/* binh yeu: Vtruoc 25.60V, Vtai 21.65V, 2.0A -> R* = 79 x 100 / 66 = 119 (~2.5 x goc 48) */
+static void s_rsweak(void) {
+	boot(0);
+	charge(3500);
+	rsSession(0);
+	{ int k; for (k = 0; k < 4 * 60 * 50; k++) win(2560, 10); }
+	motor(3100, 2560, 2165, 200, 100);
+	expect(logWarn() == 0, "1 lan R* cao da bao");
+	motor(3100, 2560, 2165, 200, 100);
+	expect(logWarn() == 0, "2 lan R* cao da bao (can trung vi 3)");
+	motor(3100, 2560, 2165, 200, 100);
+	endSession();
+	showR("binh yeu 3 lan");
+	expect(logWarn() == LOG_F_WEAK, "binh yeu 3 lan khong bao");
+}
+/* sau khoi dong lai co van con; can bip khi motor chay co luoi: kiem o r_main, o day chi kiem co */
+static void s_rskeep(void) {
+	boot(0);
+	charge(3500);
+	showR("khoi dong lai");
+	expect(logWarn() == LOG_F_WEAK, "co AQ yeu mat sau khoi dong lai");
+}
+/* thay binh moi (R* 30 < 0.7 x 48 x 3 lan): lay lai goc, xoa co; 3 lan sau = goc moi */
+static void s_rsnew(void) {
+	boot(0);
+	charge(3500);
+	rsSession(0);
+	{ int k; for (k = 0; k < 4 * 60 * 50; k++) win(2620, 10); }
+	motor(3100, 2620, 2440, 360, 100);	/* 36 x 100 / 120 = 30 */
+	motor(3100, 2620, 2440, 360, 100);
+	expect(logWarn() == LOG_F_WEAK, "chua du 3 lan thap da xoa co");
+	motor(3100, 2620, 2440, 360, 100);
+	expect(logWarn() == 0, "3 lan thap khong xoa co");
+	motor(3100, 2620, 2440, 360, 100);
+	motor(3100, 2620, 2440, 360, 100);
+	motor(3100, 2620, 2440, 360, 100);
+	endSession();
+	showR("binh moi");
+	{ const uint8_t *c = cntRec(); expect(c && c[33] >= 28 && c[33] <= 31, "goc binh moi sai"); }
+}
+/* inverter: PP chet (Vbat du) -> co; PWM chay 60s -> xoa; PP chet khi Vbat < 20V -> khong;
+ * ngan mach chot ngay luc bat PWM -> co; ngan mach chot khi relay con hut luoi (PWM tat) -> khong */
+static void s_inv(void) {
+	boot(0);
+	charge(3500);
+	disStart();
+	dis(2400, 0);						/* PP bat, chua PWM */
+	Vbat_data.RMS = 1900;
+	HV_data.RMS = 30;
+	setState(SYS_DIS_ERR);
+	sysDis.errCode = 5;
+	sysDis.PPflag = FALSE;
+	run(1100);
+	charge(3500);
+	expect(logWarn() == 0, "PP loi khi Vbat < 20V van bao inverter");
+	disStart();
+	dis(2400, 0);
+	Vbat_data.RMS = 2500;
+	HV_data.RMS = 30;
+	setState(SYS_DIS_ERR);
+	sysDis.errCode = 5;
+	sysDis.PPflag = FALSE;
+	run(1100);
+	charge(3500);
+	expect(logWarn() == LOG_F_INV, "PP chet khong bao inverter");
+	disStart();
+	dis(2800 + 60500, 30);				/* PWM chay 60s */
+	charge(3500);
+	expect(logWarn() == 0, "PWM chay 60s khong xoa co inverter");
+	/* ngan mach chot khi relay con hut luoi */
+	disStart();
+	dis(300, 0);
+	{ int k; for (k = 0; k < 3; k++) { cut(0, 508, 400); dis(5, 0); } }
+	setState(SYS_DIS_ERR);
+	sysDis.errCode = 4;
+	sysDis.errCnt = 1;
+	run(7002);
+	charge(3500);
+	expect(logWarn() == 0, "ngan mach luc relay con hut luoi bi tinh inverter");
+	/* ngan mach chot 50ms sau khi bat PWM */
+	disStart();
+	dis(2850, 0);
+	burstLatch(1, 0);
+	charge(3500);
+	showR("inverter");
+	expect(logWarn() == LOG_F_INV, "ngan mach chot luc bat PWM khong bao inverter");
+}
+/* flash cua FW truoc: ban bo dem 32 B. Khoi dong phai lay lai bo dem, roi xoa block va ghi ban 64 B */
+static uint16_t crcPC(const uint8_t *p, int n) {
+	uint16_t c = 0xFFFF;
+	int i;
+	while (n--) {
+		c ^= (uint16_t) (*p++) << 8;
+		for (i = 0; i < 8; i++)
+			c = (c & 0x8000) ? (uint16_t) ((c << 1) ^ 0x1021) : (uint16_t) (c << 1);
+	}
+	return c;
+}
+static void s_migrate(void) {
+	int k;
+	uint8_t *p;
+	const uint8_t *c;
+	memset(&simFlash[3072], 0xFF, 1024);
+	for (k = 0; k < 5; k++) {			/* 5 ban cu, seq 100..104, gio chay = 1000 + k phut */
+		p = &simFlash[3072 + k * 32];
+		memset(p, 0, 32);
+		p[0] = LOG_T_CNT;
+		p[1] = (uint8_t) (100 + k);
+		p[3] = (uint8_t) ((1000 + k) & 0xFF);
+		p[4] = (uint8_t) ((1000 + k) >> 8);
+		p[21] = 7;						/* qua tai 7 lan */
+		p[29] = 0x77;
+		{ uint16_t r = crcPC(p, 30); p[30] = (uint8_t) r; p[31] = (uint8_t) (r >> 8); }
+	}
+	boot(0);
+	charge(3500);
+	disStart();							/* dong phien xa -> yeu cau luu bo dem */
+	dis(3000, 0);
+	charge(8000);						/* block cu day: xoa luc nap on dinh roi ghi ban 64 B */
+	c = cntRec();
+	if (!c) {
+		fail("chua ghi ban bo dem 64B sau khi chuyen doi");
+		return;
+	}
+	printf("chuyen doi: seq %d, gio chay %d, qua tai %d, peak 0x%02X, byte 30-36 %d %d %d %d %d %d %d\n",
+			c[1] | c[2] << 8, c[3] | c[4] << 8, c[21], c[29], c[30], c[31], c[32], c[33], c[34], c[35], c[36]);
+	expect((c[3] | c[4] << 8) >= 1004 && c[21] == 7 && c[29] == 0x77 && c[33] == 0 && c[36] == 0,
+			"chuyen doi bo dem 32B -> 64B sai");
+	expect((uint16_t) (c[1] | c[2] << 8) > 104, "seq bo dem khong tiep tuc");
+}
+
+/* phat lai log relay_watch.py (1 dong = 1 cua so 20ms) qua r_log.c that: in moi lan R* hop le */
+static char simClock[32];
+void simTrace(uint8_t rs, const uint8_t *c) {
+	printf("%s  R* %3d  (truoc: goc %d, n %d, 3 lan %d %d %d)\n", simClock, rs, c[33], c[34], c[30], c[31], c[32]);
+}
+static void s_csv(const char *fn) {
+	FILE *f = fopen(fn, "r");
+	char line[256], t[40];
+	int seq, rms, st, sub, bits, idle, cnt, w, ww, hd, d, er, bt, prevSeq = -1, prevSt = -1;
+	long rows = 0;
+	if (!f) {
+		fail("khong mo duoc csv");
+		return;
+	}
+	boot(0);
+	fgets(line, sizeof(line), f);
+	while (fgets(line, sizeof(line), f)) {
+		if (sscanf(line, "%39[^,],%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", t, &seq, &rms, &st, &sub, &bits, &idle,
+				&cnt, &w, &ww, &hd, &d, &er, &bt, &hd) < 14)
+			continue;
+		sscanf(line, "%*[^,],%*d,%*d,%*d,%*d,%*d,%*d,%*d,%*d,%*d,%d,%d", &w, &hd);	/* vbat, hv */
+		memcpy(simClock, t + 11, 8);
+		simClock[8] = 0;
+		sysCom.state = (sysState_t) st;
+		if ((st == SYS_CHARGE) || (st == SYS_CHARGE_ERR))
+			sysCharg.chargeState = (uint8_t) sub;
+		else if (st == SYS_AUTO_DIS)
+			sysCom.autoDisState = (uint8_t) sub;
+		else
+			sysDis.state = (disState_t) sub;
+		sysDis.relayFlag = (bits & 1) ? TRUE : FALSE;
+		sysDis.PPflag = (bits & 2) ? TRUE : FALSE;
+		sysDis.PWMflag = (bits & 4) ? TRUE : FALSE;
+		sysCharg.lineFlag = (bits & 16) ? 1 : 0;
+		sysDis.errCode = (st == SYS_DIS_ERR) ? (uint8_t) er : 0;
+		if ((st != prevSt) && (prevSt >= 0)) {
+			printf("%s  state %d -> %d (sub %d, chargeState %d)\n", simClock, prevSt, st, sub, sysCharg.chargeState);
+			if (getenv("FORCE_FLOAT") && (prevSt == SYS_CHARGE))
+				sysCharg.chargeState = 2;	/* gia su may da float lau truoc khi mat luoi */
+		}
+		prevSt = st;
+		/* cua so mat (seq nhay): lap lai cua so nay */
+		d = (prevSeq < 0) ? 1 : (uint16_t) (seq - prevSeq);
+		if ((d < 1) || (d > 50))
+			d = 1;
+		prevSeq = seq;
+		while (d--)
+			win((uint16_t) w, (uint16_t) rms);
+		HV_data.RMS = (uint16_t) hd;
+		rows++;
+	}
+	fclose(f);
+	printf("%ld dong, co cuoi 0x%02X\n", rows, logWarn());
+	showR("cuoi log");
+}
+
 int main(int argc, char **argv) {
 	FILE *f;
 	const char *sc;
@@ -494,6 +803,15 @@ int main(int argc, char **argv) {
 	else if (!strcmp(sc, "clear")) s_clear();
 	else if (!strcmp(sc, "dumppwm")) s_dumppwm();
 	else if (!strcmp(sc, "reboot")) s_reboot();
+	else if (!strcmp(sc, "rsgood")) s_rsgood();
+	else if (!strcmp(sc, "rsnotfloat")) s_rsnotfloat();
+	else if (!strcmp(sc, "rsweak")) s_rsweak();
+	else if (!strcmp(sc, "rsexcl")) s_rsexcl();
+	else if (!strcmp(sc, "rskeep")) s_rskeep();
+	else if (!strcmp(sc, "rsnew")) s_rsnew();
+	else if (!strcmp(sc, "inv")) s_inv();
+	else if (!strcmp(sc, "migrate")) s_migrate();
+	else if (!strcmp(sc, "csv") && (argc > 3)) s_csv(argv[3]);
 	else {
 		printf("kich ban la\n");
 		return 2;

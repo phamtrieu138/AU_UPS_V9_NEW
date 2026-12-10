@@ -60,6 +60,7 @@ void clearTestCheck(void) {
 	PU1_bit.no0 = 0;
 	PIM1_bit.no0 = 0;
 }
+uint8_t buzzWarn = 0;		//so nhip 10ms con lai cua chuoi bip bao (30 nhip / bip), chi keu o BUZZ_CHARGE
 void buzzerUpdate(buzzer_t state,uint8_t errCode) {
 	static buzzer_t stateOld;
 	static uint8_t buzzerCnt = 0;
@@ -88,6 +89,12 @@ void buzzerUpdate(buzzer_t state,uint8_t errCode) {
 			if (buzzerCnt == 60)
 				R_TAU0_Channel1_Start();
 			++buzzerCnt;
+		} else if (buzzWarn) {		//bao AQ yeu / inverter hong (main dat): bip 0.15s, nghi 0.15s, dem xuong
+			if ((buzzWarn % 30) == 0)
+				R_TAU0_Channel1_Start();
+			else if ((buzzWarn % 30) == 15)
+				R_TAU0_Channel1_Stop();
+			--buzzWarn;
 		} else {
 			R_TAU0_Channel1_Stop();
 			BUZZER = 0;
@@ -179,6 +186,7 @@ void buzzerUpdate(buzzer_t state,uint8_t errCode) {
 		R_TAU0_Channel1_Stop();
 		BUZZER = 0;
 		buzzerCnt = 0;
+		buzzWarn = 0;
 		stateOld = state;
 	}
 }

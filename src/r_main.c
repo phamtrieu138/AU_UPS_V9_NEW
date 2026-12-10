@@ -122,6 +122,8 @@ volatile uint8_t testWdtHang = 0;	//UART E7: main treo -> reset WDT
 #endif
 static void disMarkTask(void);
 static void chargeGridProtect(void);
+static void __near warnTask(void);
+extern uint8_t buzzWarn;
 //mat luoi khi tu xa dang chay inverter (PWM da bat): vao SYS_DIS giu nguyen PP / PWM, dau ra khong gian doan
 static uint8_t disResume = 0;
 #ifdef TEST_RELAY
@@ -450,8 +452,10 @@ void main(void)
 						sysDis.errCnt += 4;
 					}
 				}
+#if D_TYPE != 0
 				// calculate SOC for D ups display
 				disSOCCalcu(&SOC);
+#endif
 				//reset bien chargeState
 				if (out_curr_data.RMS > 100) {
 					sysDis.noLoadCnt = 0;
@@ -806,7 +810,9 @@ void main(void)
 					}
 					break;
 				}
+#if D_TYPE != 0
 				disSOCCalcu(&SOC);
+#endif
 				setDutyDEC(0x320);
 				if (sysCharg.lineFlag == 0) {
 					//inverter dang chay du (case 3, PWM bat): sang xa khong tat dau ra.
@@ -874,6 +880,7 @@ void main(void)
 #else
 				ledUpdate(sysCom.ledState, sysDis.errCode);
 #endif
+				warnTask();				//sau ledUpdate: den do bao de len den nap
 				if ((sysCom.state == SYS_DIS)
 						|| (sysCom.state == SYS_DIS_ERR)) {
 					if (sysDis.pushButton == 0)
@@ -1022,6 +1029,32 @@ static void disMarkTask(void) {
 		disRsCntN = 0xFF;
 		okMs = 0;
 		break;
+	}
+}
+///////////////////////////
+//bao AQ yeu / inverter hong (co trong log, r_log.c), goi moi vong main. Chi khi co luoi va relay hut (motor chay bang luoi,
+//khach dang dung dieu khien cua): den do sang trong luc motor chay; motor bat dau chay (dong >= 0.5A sau >= 1s dong nho)
+//thi bip 2 tieng (AQ yeu) / 3 tieng (inverter hong), toi da 1 lan / WARN_REPEAT_20MIN (lan dau sau khi khoi dong: keu ngay)
+static void __near warnTask(void) {
+	static uint8_t armed = 0, beeped = 0;
+	static uint16_t last20m = 0;
+	uint8_t f = logWarn();
+	if ((f == 0) || (sysCom.state != SYS_CHARGE) || (sysDis.relayFlag == FALSE)) {
+		armed = 0;
+		return;
+	}
+	if (currIdleWin >= RELAY_IDLE_WIN_DIS) {
+		armed = 1;
+		return;
+	}
+	LED_RED = 1;
+	if (armed && (currIdleWin == 0)) {
+		armed = 0;
+		if (!beeped || ((uint16_t) (sysCom.clock.per20minutes - last20m) >= WARN_REPEAT_20MIN)) {
+			beeped = 1;
+			last20m = sysCom.clock.per20minutes;
+			buzzWarn = (f & LOG_F_INV) ? 90 : 60;
+		}
 	}
 }
 ///////////////////////////
@@ -1211,6 +1244,7 @@ uint16_t vFloatSet(void) {
 		return VFLOAT_25C;
 	return tempCompVol(VFLOAT_25C, TCOMP_FLOAT_X10);
 }
+#if D_TYPE != 0	//muc AQ cho LED ban D
 void disSOCCalcu(unsigned char *state) {
 	unsigned char *socState;
 	socState = state;
@@ -1234,11 +1268,17 @@ void disSOCCalcu(unsigned char *state) {
 		break;
 	}
 }
+#endif
+#if defined(UART_MONITOR) || defined(CURR_DIAG) || defined(UART_FAST_VBAT) || defined(TEST_RELAY) || defined(UART_OVL)
+#define UART_FRAME		//co it nhat 1 kieu khung UART (ban phat hanh: khong, chi dump log F1)
+#endif
+#ifdef UART_FRAME
 //khung SerialPlot "Custom Frame": 0xAA + UART_CH x int16 (byteL, byteH) + checksum (tong byte du lieu & 0xFF)
 static void uartPut16(uint8_t ch, uint16_t v) {
 	dataUartOut[1 + 2 * ch] = (uint8_t) v;
 	dataUartOut[2 + 2 * ch] = (uint8_t) (v >> 8);
 }
+#endif
 #ifdef CURR_DIAG
 //tu tong d, d^2 cua win cua so: off16 = (trung binh - CURR_ZERO_ADC) x 16, sig16 = do lech chuan (bo trung binh) x 16
 static void dgCalc(int32_t sum, uint32_t sq, uint16_t win, int16_t *off16,
@@ -1340,8 +1380,10 @@ extern volatile int16_t scFrame[SCOPE_N + 3];
 extern volatile uint8_t scState;
 #endif
 void uartSendData(void) {
+#ifdef UART_FRAME
 	static uint16_t demUart = 0;
 	uint8_t i, sum;
+#endif
 #ifdef UART_FAST_VBAT
 	//test: moi vong main 1ms gui 0xAA + [Vbat tuc thoi (1 mau ADC), Vbat.RMS, TDR03, vSetRamp] int16 + checksum = 10 byte
 	uint16_t v;
@@ -1450,6 +1492,7 @@ void uartSendData(void) {
 		return;
 	}
 #endif
+#if defined(UART_MONITOR) || defined(CURR_DIAG)
 	if (demUart < UART_PERIOD_MS)
 		demUart++;
 	else {
@@ -1479,5 +1522,6 @@ void uartSendData(void) {
 		dataUartOut[1 + 2 * UART_CH] = sum;
 		R_UART0_Send(dataUartOut, 2 + 2 * UART_CH);
 	}
+#endif
 }
 /* End user code. Do not edit comment generated here */

@@ -92,6 +92,19 @@ User definitions
 #define AUTO_DIS_SETTLE_MS	120000UL	//tai nho on dinh 2 phut moi xet ap
 #define AUTO_DIS_END_MS		240000UL	//ap thap lien tuc 4 phut
 #define AUTO_DIS_VMIN_LOAD	2300	//bat ke tai: longRMS < 23.0V trong 2s thi ngat
+//bao AQ yeu bang R* (Document/phan_tich_binh_yeu.md muc 12). R* = (Vtruoc - Vtai) x RS_SCALE / Iac, don vi tuong doi,
+//chi so voi so goc cua chinh may. Chi nhan lan chay thoa het dieu kien duoi (uu tien bao la dung, chap nhan bo sot)
+#define RS_SCALE			150		//thuc te 148 (chia 16 bit, r_log.c); binh tot cap 1 (cua thu nghiem) ~42
+#define RS_REST_W			3000	//nghi truoc lan chay >= 3000 cua so 20ms (60s): nghi ngan Vtruoc chua hoi -> R* thap gia
+#define RS_MIN_MIN			3		//>= 3 phut (bootMin) tu luc vao phien: bo ap be mat sau float (+20%)
+#define RS_MAX_AS			380		//da xa <= 380 A.s AC (~1 Ah DC) trong phien: xa sau R* tang (+10% sau 3-4 Ah)
+									//so goc = trung vi 3 lan hop le dau
+#define RS_WEAK_X			2		//bao yeu: trung vi 3 lan gan nhat >= 2 x goc (cap hong nang do duoc ~2.3-3x)
+#define RS_NEWBAT_X10		7		//3 lan lien tiep <= 0.7 x goc -> thay binh moi: lay lai goc, xoa co yeu
+#define INV_SHORT_PWM_MS	500		//ngan mach chot loi 0x04 bat dau trong 500ms dau sau khi bat PWM = loi cau H
+#define INV_PP_VBAT_MIN		2000	//loi PP chi tinh inverter hong khi Vbat >= 20V (Vbat thap / mat binh / dut cau chi thi khong)
+#define INV_OK_PWM_MS		60000	//PWM chay lien tuc 60s khong loi -> xoa co inverter hong
+#define WARN_REPEAT_20MIN	72		//bip bao toi da 1 lan / 72 x 20 phut (1 ngay)
 //bao ve relay: chi nha relay khoi luoi khi dong ra nho (cua dung yen, cat 0.5A khong ho quang)
 #define RELAY_IDLE_CURR		50		//out_curr_data.RMS < 50 (0.5A AC) la dong nho
 #define RELAY_IDLE_WIN_DIS	50		//DIS_WAIT (luoi sut): dong nho lien tuc 50 cua so RMS (~1s)
@@ -133,6 +146,8 @@ User definitions
 #define CURR_HW_BAD_WIN			25		//~0.5s
 #define CURR_HW_CHECK_PEAK		250		//chi xet cua so co dinh < 250 (bo qua ngan mach / cat dinh)
 #define CURR_ZERO_TRACK_PEAK	100		//chi bam muc 0 khi dinh cua so < 100 count (tai thuong ~65; khong cat dinh, khong ngan mach)
+//#define UART_MONITOR		//khung UART 500ms cho SerialPlot (FIRMWARE_VER, Vbat, HV, dong, nap, nhiet, log). Ban phat hanh tat
+								//(du ROM cho bao AQ yeu / inverter hong); doc log F1 van chay
 //#define UART_OVL			//test: moi cua so RMS 20ms gui 1 khung [seq, RMS, state, errCode, errCnt, Vbat, overRMScnt[8]] (tools/ovl_watch.py). BAN PHAT HANH PHAI TAT
 //#define CURR_DIAG			//test: khung UART 500ms = offset / nhieu nen kenh dong (tools/curr_diag.py). Khong doi bao ve. BAN PHAT HANH PHAI TAT
 #define DG_WIN					133		//CURR_DIAG: so mau dong moi cua so (= cua so RMS, 133 x 150us ~ 20ms)
