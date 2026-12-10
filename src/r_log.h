@@ -79,6 +79,7 @@ void __near logInit(void);					//goi 1 lan truoc vong main
 void __near logTask(void);					//goi moi vong main 1ms
 void __near logAutoDisEnd(uint8_t reason);	//goi truoc backToChargeSystem() trong SYS_AUTO_DIS
 uint8_t __near logBusy(void);				//1: flash dang chay lenh -> khong __halt()
+uint8_t __near logCntPend(void);			//1: bo dem chua luu xong -> SYS_STOP chua tat nguon
 uint8_t __near logDumping(void);			//1: dang dump -> khong gui khung test
 uint8_t __near logStatus(void);			//byte trang thai cho khung UART
 

@@ -591,6 +591,48 @@ static void s_cntdis(void) {
 	showR("dung loi 0x03, block bo dem day");
 	expect(c && (c[30] == LOG_F_WEAK), "block bo dem day: co khong luu duoc luc dung loi");
 }
+/* gioi han tan suat luu bo dem: qua tai luoi lap moi 2s -> chi 1 lan / 10 phut; tat bang nut -> luu ngay roi moi tat */
+static uint16_t cntSeq(void) {
+	const uint8_t *c = cntRec();
+	return c ? (uint16_t) (c[1] | c[2] << 8) : 0;
+}
+static void ovGrid(int n) {
+	while (n--) {
+		sysCharg.errCode = 1;
+		setState(SYS_CHARGE_ERR);
+		run(1000);
+		charge(1000);
+	}
+}
+static void s_cntrate(void) {
+	uint16_t s0;
+	boot(0);
+	charge(3500);
+	ovGrid(1);
+	s0 = cntSeq();
+	ovGrid(20);						/* 40 s */
+	printf("qua tai luoi x21 trong 42 s: %d ban bo dem\n", (int) (cntSeq() - s0) + 1);
+	expect(cntSeq() == s0, "loi lap van luu bo dem moi lan");
+	charge(600000);					/* du 10 phut tu lan luu truoc */
+	expect((cntSeq() == (uint16_t) (s0 + 1)) && (cntRec()[24] == 21), "qua 10 phut khong luu / so lan sai");
+	ovGrid(3);
+	expect(cntSeq() == (uint16_t) (s0 + 1), "luu som");
+	sysDis.errCode = 5;					/* loi PP, Vbat 26,5V -> co inverter: luu ngay du chua du 10 phut */
+	setState(SYS_DIS_ERR);
+	run(50);
+	expect((cntSeq() == (uint16_t) (s0 + 2)) && (cntRec()[30] == LOG_F_INV) && (cntRec()[24] == 24),
+			"co doi khong luu ngay");
+	charge(1000);
+	ovGrid(2);
+	expect(cntSeq() == (uint16_t) (s0 + 2), "luu som sau co");
+	setState(SYS_STOP);
+	run(301);
+	expect((cntSeq() == (uint16_t) (s0 + 3)) && (cntRec()[24] == 26), "SYS_STOP khong luu ngay");
+	expect(!logCntPend(), "SYS_STOP: bo dem chua ghi xong sau 301 ms");
+	printf("tat may: ban bo dem seq %u, qua tai luoi %d\n", cntSeq(), cntRec()[24]);
+	setState(SYS_OFF);
+	run(100);
+}
 /* bweak roi mat nguon truoc khi luu ban bo dem (block bo dem day / chua xoa): co phai lay lai tu ban phien xa */
 static void s_brestore(void) {
 	memset(&simFlash[3072], 0xFF, 1024);	/* mat ban bo dem co co */
@@ -891,6 +933,7 @@ int main(int argc, char **argv) {
 	else if (!strcmp(sc, "bdeep")) s_bdeep();
 	else if (!strcmp(sc, "brestore")) s_brestore();
 	else if (!strcmp(sc, "cntdis")) s_cntdis();
+	else if (!strcmp(sc, "cntrate")) s_cntrate();
 	else if (!strcmp(sc, "bexcl")) s_bexcl();
 	else if (!strcmp(sc, "bauto")) s_bauto();
 	else if (!strcmp(sc, "invauto")) s_invauto();

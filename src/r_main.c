@@ -121,7 +121,7 @@ uint8_t disResumeBoot = 0;		//1: lan khoi dong nay la tu chay lai sau reset luc 
 volatile uint8_t testWdtHang = 0;	//UART E7: main treo -> reset WDT
 #endif
 static void disMarkTask(void);
-static void chargeGridProtect(void);
+static void __near chargeGridProtect(void);
 static void __near warnTask(void);
 static uint8_t shortRetryTask(void);
 extern uint8_t buzzWarn;
@@ -500,7 +500,8 @@ void main(void)
 				sysDis.relayFlag = FALSE;
 				sysCom.ledState = LED_OFF;
 				setPowerMCU_ON();
-				if (sysCom.cnt < 301) {
+				//giu nguon toi khi bo dem luu xong (co the phai xoa block), toi da 3s
+				if ((sysCom.cnt < 301) || (logCntPend() && (sysCom.cnt < 3000))) {
 					sysCom.cnt++;
 				} else
 					sysCom.state = SYS_OFF;
@@ -1068,7 +1069,7 @@ static uint8_t shortRetryTask(void) {
 }
 ///////////////////////////
 //SYS_CHARGE khi relay hut luoi: ngan mach (co ISR) va qua tai nguong luoi -> SYS_CHARGE_ERR
-static void chargeGridProtect(void) {
+static void __near chargeGridProtect(void) {
 	if (outputShortFlag) {
 		sysCom.state = SYS_CHARGE_ERR;
 		sysCharg.errCode = 4;
@@ -1221,7 +1222,7 @@ int16_t battTempX10(void) {
 }
 //nhiet do x10 dung cho bu nhiet: loc cham ~20 phut + tre TEMP_COMP_HYST_X10 (chong nhay 1 bac 10mV o bien lam tron)
 //T gia lap qua UART (E1) ap dung ngay, khong qua loc/tre
-int16_t battTempCompX10(void) {
+int16_t __near battTempCompX10(void) {
 	static int16_t tHold = TEMP_DEFAULT_X10;
 	int16_t t;
 #ifdef TEMP_TEST_OVERRIDE

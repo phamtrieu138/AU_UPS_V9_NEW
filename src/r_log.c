@@ -55,6 +55,7 @@ uint8_t disRsCnt, disRsCntN;
 #define LOG_HV_OK		250		/* HV_data.RMS (V) coi la PP da len ap */
 #define SHORT_HOLD_MIN	60		/* ngan mach cung ket qua chi ghi chi tiet 1 lan / 60 phut */
 #define CNT_SAVE_MIN	360		/* luu bo dem dinh ky 6h */
+#define CNT_GAP_MIN		10		/* luu bo dem do su kien cach nhau >= 10 phut (mon flash khi loi lap); co doi / SYS_STOP: luu ngay */
 #define BURST_QUIET_MS	1000
 
 /* offset ban ghi ngan mach */
@@ -162,12 +163,12 @@ static uint8_t nextPos = 0, cntPos = 0;
 static uint16_t evSeq = 0;
 
 static uint8_t cnt[CNT_LEN];		/* bo dem, dung dinh dang ban ghi flash */
-static uint8_t cntReq = 0;
+static uint8_t cntReq = 0;	/* 1: luu khi cach lan truoc >= CNT_GAP_MIN; 2: co bao doi, luu ngay */
 
 /* ------------------------------------------------------------------ trang thai quan sat */
 static uint8_t startupDone = 0, clearSt = 0, dumpSt = 0, dumpWait = 0;
 static uint8_t prevState = SYS_STARTUP;
-static uint16_t msRun = 0, msDis = 0, minSave = 0, bootMin = 0;
+static uint16_t msRun = 0, msDis = 0, minSave = CNT_GAP_MIN, bootMin = 0;	/* minSave: phut tu lan luu bo dem truoc */
 static uint16_t pwmMs = 0, relayMs = 0, sinceCut = 0xFFFF, ppMs = 0, ppSec = 0, ppMs1000 = 0;
 static uint8_t prevRelay = 0;
 static uint16_t lastCut = 0, lastRej = 0;
@@ -423,6 +424,7 @@ static void __near cntSave(void) {
 	cntPos++;
 	closeSlot(S_CNT);
 	cntReq = 0;
+	minSave = 0;
 }
 
 /* ================================================================== khoi dong */
@@ -555,7 +557,7 @@ static void __near bootEvent(uint8_t resf) {
 	}
 	alloc(S_MISC);
 	closeSlot(S_MISC);
-	cntReq = 1;
+	cntReq |= 1;
 }
 
 /* ================================================================== su kien */
@@ -628,7 +630,7 @@ static void __near takeCapture(void) {
 static void __near burstEnd(uint8_t res) {
 	uint8_t *p = sl[S_SHORT].img;
 	burstOpen = 0;
-	cntReq = 1;
+	cntReq |= 1;
 	/* tu xa chot ngan mach (sau retry) luc bat PWM: chua dat co, ve luoi 10s khong cat moi dat (logTask) */
 	if ((res == LOG_SR_AUTODIS) && (burstPwm < INV_SHORT_PWM_MS)) {
 		invPend = 1;
@@ -667,9 +669,11 @@ static void __near burstEnd(uint8_t res) {
 static void __near ppEvent(uint8_t mode) {
 	uint8_t *p, i;
 	cInc(C_PPF);
-	if (Vbat_data.RMS >= INV_PP_VBAT_MIN)
+	cntReq |= 1;
+	if (Vbat_data.RMS >= INV_PP_VBAT_MIN) {
 		cnt[C_FLAG] |= LOG_F_INV;	/* PP khong len ap (HV < 35V) du Vbat con: xa that va tu xa deu tinh */
-	cntReq = 1;
+		cntReq |= 2;
+	}
 	if (sl[S_MISC].st != 0)
 		return;
 	p = hdr(S_MISC, LOG_T_PP);
@@ -687,7 +691,7 @@ static void __near ppEvent(uint8_t mode) {
 static void __near faultEvent(uint8_t code, uint8_t mode, uint8_t cOff) {
 	uint8_t *p, i, k;
 	cInc(cOff);
-	cntReq = 1;
+	cntReq |= 1;
 	if (sl[S_MISC].st != 0)
 		return;
 	p = hdr(S_MISC, LOG_T_FAULT);
@@ -777,7 +781,7 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 			closeSlot(S_SESS);
 		sessOpen = 0;
 		adReason = 0;
-		cntReq = 1;
+		cntReq |= 1;
 		return;
 	}
 	/* moc (lan dau dat moc, don vi 50ms, toi da 254) */
@@ -829,7 +833,7 @@ static void battCut(void) {
 	if (bFloat && (bAs < BATT_WEAK_AS) && (out_curr_data.RMS <= BATT_CUT_IMAX)) {
 		bRes = BR_WEAK;
 		cnt[C_FLAG] |= LOG_F_WEAK;
-		cntReq = 1;
+		cntReq |= 2;
 	}
 #endif
 }
@@ -848,7 +852,7 @@ static void battWin(void) {
 		bRes = BR_PASS;
 		if (cnt[C_FLAG] & LOG_F_WEAK) {
 			cnt[C_FLAG] &= (uint8_t) ~LOG_F_WEAK;
-			cntReq = 1;
+			cntReq |= 2;
 		}
 	}
 #endif
@@ -967,6 +971,10 @@ uint8_t logWarn(void) {
 uint8_t __near logBusy(void) {
 	return fdlBusy;
 }
+/* 1: bo dem con cho luu / dang ghi / dang xoa block -> SYS_STOP giu nguon MCU */
+uint8_t __near logCntPend(void) {
+	return (uint8_t) (logOn() && (cntReq | sl[S_CNT].st | cntErasing));	/* che do test: khong luu -> khong cho */
+}
 uint8_t __near logDumping(void) {
 	return dumpSt != 0;
 }
@@ -1019,10 +1027,8 @@ void __near logTask(void) {
 		bootMin++;
 		if (on) {
 			cInc24(C_RUN);
-			if (++minSave >= CNT_SAVE_MIN) {
-				minSave = 0;
-				cntReq = 1;
-			}
+			if (++minSave >= CNT_SAVE_MIN)
+				cntReq |= 1;
 		}
 	}
 	if (isDis(st)) {
@@ -1035,7 +1041,7 @@ void __near logTask(void) {
 			pwmMs++;
 		if ((pwmMs == INV_OK_PWM_MS) && (cnt[C_FLAG] & LOG_F_INV) && on) {
 			cnt[C_FLAG] &= (uint8_t) ~LOG_F_INV;	/* inverter chay lien tuc 60s khong loi */
-			cntReq = 1;
+			cntReq |= 2;
 		}
 	}
 	if (!sysDis.PWMflag)
@@ -1144,10 +1150,10 @@ void __near logTask(void) {
 			else if ((st == SYS_CHARGE) && sysDis.relayFlag && (++invPendMs >= INV_GRID_CHECK_MS)) {
 				invPend = 0;
 				cnt[C_FLAG] |= LOG_F_INV;
-				cntReq = 1;
+				cntReq |= 2;
 			}
 		}
-		if (cntReq)
+		if ((cntReq & 2) || (cntReq && ((minSave >= CNT_GAP_MIN) || (st == SYS_STOP))))
 			cntSave();
 		/* xoa san block su kien luc ranh (dang nap on dinh, co luoi) */
 		if (!erasePend && !fdlBusy && (st == SYS_CHARGE) && (sysCom.cnt > 3000))

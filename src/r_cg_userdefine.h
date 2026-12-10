@@ -227,7 +227,7 @@ uint8_t chargeVolADJ(uint16_t volSet);
 void chargePIreset(void);
 void tempUpdate(void);
 int16_t battTempX10(void);
-int16_t battTempCompX10(void);
+int16_t __near battTempCompX10(void);
 uint16_t tempCompVol(uint16_t v25, uint8_t kx10);
 uint16_t vAbsSet(void);
 uint16_t vFloatSet(void);
