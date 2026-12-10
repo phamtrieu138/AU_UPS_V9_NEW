@@ -653,6 +653,19 @@ static void s_bdeep(void) {
 	cut03(320);
 	expect(logWarn() == 0, "cat 0x03 sau khi xa du van bao");
 }
+/* tai nho 0.8A (thu tren bo 2026-12-10): lan chay >= 0.5A van tinh, du 568 A.s khong cat -> xoa co (sau bweak) */
+static void s_bsmall(void) {
+	int n;
+	boot(0);
+	charge(3500);
+	expect(logWarn() == LOG_F_WEAK, "chua co co AQ yeu truoc khi thu");
+	batSession(1, 10);
+	for (n = 0; n < 15; n++)
+		motor(1500, 2550, 2450, 80, 2500);	/* 0.8A x 50s = 40 A.s / lan */
+	showR("tai 0.8A, xa > 568 A.s");
+	expect(logWarn() == 0, "tai 0.8A du 568 A.s khong xoa co");
+	endSession();
+}
 /* cac truong hop khong ket luan: binh chua day, dong luc cat lon (cua ket), che do test */
 static void s_bexcl(void) {
 	boot(0);
@@ -696,10 +709,10 @@ static void s_bauto(void) {
 	showR("tu xa VMIN som");
 	expect(logWarn() == LOG_F_WEAK, "tu xa ap tut som khong bao AQ yeu");
 	batSession(1, 10);
-	for (k = 0; k < 30000; k++)		/* 1.2A x 600s = 720 A.s, khong co motor (< 1.5A) */
-		win(2550, 120);
+	for (k = 0; k < 64000; k++)		/* 0.45A x 1280s = 576 A.s, khong co lan tai chay (< 0.5A) */
+		win(2550, 45);
 	endSession();
-	expect(logWarn() == LOG_F_WEAK, "xa du A.s ma khong co motor van xoa co");
+	expect(logWarn() == LOG_F_WEAK, "xa du A.s ma khong co lan tai chay (>= 0.5A) van xoa co");
 }
 /* inverter: PP chet (Vbat du) -> co; PWM chay 60s -> xoa; PP chet khi Vbat < 20V -> khong;
  * ngan mach chot ngay luc bat PWM -> co; ngan mach chot khi relay con hut luoi (PWM tat) -> khong */
@@ -934,6 +947,7 @@ int main(int argc, char **argv) {
 	else if (!strcmp(sc, "brestore")) s_brestore();
 	else if (!strcmp(sc, "cntdis")) s_cntdis();
 	else if (!strcmp(sc, "cntrate")) s_cntrate();
+	else if (!strcmp(sc, "bsmall")) s_bsmall();
 	else if (!strcmp(sc, "bexcl")) s_bexcl();
 	else if (!strcmp(sc, "bauto")) s_bauto();
 	else if (!strcmp(sc, "invauto")) s_invauto();

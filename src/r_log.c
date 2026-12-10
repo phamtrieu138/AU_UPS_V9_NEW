@@ -103,7 +103,6 @@ uint8_t disRsCnt, disRsCntN;
 #define BR_PASS		3		/* xa >= BATT_WEAK_AS, co motor chay, khong cat: dat */
 #define RUN_CAP_W	45		/* chup lan chay o cua so thu 45 (0.9s): binh hong nang sut < 19.2V bi cat 0x03 sau ~1s */
 #define RUN_AVG_W	25		/* Vtai / Iac = trung binh cua so 21..45 (0.4-0.9s, bo dong khoi dong ~0.2s) */
-#define RUN_MIN_RMS	150		/* Iac trung binh > 1.5A moi tinh la motor chay */
 #define MIL_N		6
 /* offset ban ghi bo dem (RAM giu dung dinh dang flash) */
 #define C_SEQ		1
@@ -876,7 +875,7 @@ static void battWin(void) {
 		bVsum += vbNow();
 		bIsum += sat8(r >> 1);
 	}
-	if ((bRunW != RUN_CAP_W) || (bIsum <= (RUN_MIN_RMS / 2) * RUN_AVG_W))
+	if (bRunW != RUN_CAP_W)			/* lan chay = Iac >= RELAY_IDLE_CURR (0.5A) lien tuc 0.9s (thong nhat voi anh) */
 		return;
 	bLast[0] = bVend;
 	bLast[1] = (uint8_t) (bVsum / RUN_AVG_W);

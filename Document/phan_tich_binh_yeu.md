@@ -368,7 +368,7 @@ Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang n�
 | Byte | Trường | Ghi khi nào | Phục vụ |
 |---|---|---|---|
 | 43–44 | Ah đã xả: Σ dòng AC × thời gian, đơn vị A·s AC (PC nhân K) | Cộng mỗi cửa sổ 20 ms trên bình, ghi khi đóng phiên | 2, 3, 5 |
-| 45 | Số lần motor chạy (dòng vượt 1,5 A) | Mỗi lần chạy | Biết phiên có dùng cửa |
+| 45 | Số lần tải chạy (dòng ≥ 0,5 A liên tục ≥ 0,9 s) | Mỗi lần chạy | Biết phiên có dùng cửa |
 | 46 | Vbat cuối phiên (mã 1 byte `logVbCode`) | Khi đóng phiên | 2 |
 | 47–51 | Lần chạy đầu sau ≥ 2 phút trên bình: Vtruoc, Vtai (mã 1 byte), Iac (0,02 A), nghỉ trước đó (đơn vị 256 cửa sổ = 5,12 s, tối đa khoảng 22 phút), phút trong phiên | Lần chạy đầu thỏa điều kiện | 1 |
 | 52–58 | Lần chạy cuối: 5 byte như trên + Ah lúc đó (2 byte) | Ghi đè mỗi lần chạy | 3, 4, 5 |
@@ -418,7 +418,7 @@ R\* vẫn được ghi vào log (Vtruoc, Vtai, Iac của lần chạy đầu / c
 | Dòng lúc cắt ≤ 120 % `OUTPUT_DIS_OVERLOAD2` (4,47 A) | Cửa kẹt, motor bị ghì: dòng vọt làm áp sụt. Dòng ≥ 140 % bị cắt quá tải `0x01` trong 0,5 s, trước `0x03` (1 s) |
 | Log đang bật (không ở chế độ test) | |
 
-- **Đạt, xóa cờ:** một phiên dùng ≥ 568 A·s mà chưa bị cắt, và có ít nhất 1 lần motor chạy (Iac > 1,5 A, chạy ≥ 0,9 s).
+- **Đạt, xóa cờ:** một phiên dùng ≥ 568 A·s mà chưa bị cắt, và có ít nhất 1 lần tải chạy (Iac ≥ 0,5 A liên tục ≥ 0,9 s; trước 2026-12-10 code để nhầm 1,5 A).
   - Không cần bình đầy lúc bắt đầu phiên.
   - Phải có motor chạy, vì kiểu cặp 3 chỉ hỏng ở dòng lớn; không có điều kiện này thì cờ sẽ bật / tắt liên tục.
   - Đây là cách xóa cờ sau khi thay bình. Lệnh xóa log (`F2`) cũng xóa cờ.
