@@ -1,6 +1,6 @@
 # Phân tích: phát hiện bình yếu, tự kiểm PP / cầu H, báo cho khách (UPS V9 C750)
 
-Ngày: 2026-12-08 (cập nhật 2026-12-09: kết quả thử 3 cặp AQ, kết luận). Trạng thái: **dừng tính năng báo bình yếu; chỉ ghi thêm số liệu vào log flash (mục 11)**.
+Ngày: 2026-12-08 (cập nhật 2026-12-09: kết quả thử 3 cặp AQ, kết luận; 2026-12-10: làm báo AQ yếu / inverter hỏng). Trạng thái: **2026-12-10 anh quyết làm báo, ưu tiên "đã báo là đúng", chấp nhận bỏ sót (mục 12). Chưa kiểm trên bo.**
 
 **Kết luận (2026-12-09):** đo được R\* với độ lặp tốt, nhưng mới thử 3 cặp AQ (2 kiểu hỏng), 1 mạch, 1 cửa mà đã cần 2–3 chỉ số chưa kiểm, phụ thuộc khách có dùng cửa đúng lúc. Thực tế (nhiều mạch, cửa, hãng bình, nhiệt độ) khác xa hơn, nên **độ tin cậy không đủ để báo cho khách**. Không làm báo / cờ / bíp trong bản này. Chỉ ghi số thô vào bản ghi phiên xả của log flash để thu dữ liệu hiện trường (mục 11). Phần cứng bản sau: đề xuất tải giả có khóa (mục 10).
 
@@ -380,3 +380,86 @@ Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang n�
 - Đếm theo cửa sổ RMS 20 ms (`logCycIdx`), không theo vòng main. "Phút trong phiên" lấy theo `bootMin` có sẵn (đếm vòng main) nên có thể lệch so với phút thật.
 - ROM: phần ghi tốn khoảng 370 byte (-Olite). Để vừa, bỏ build `LED_D_UPDATE` / `ledDmoi` khi `D_TYPE` = 0 (khoảng 456 byte, cách gỡ đã nêu ở mục 7). Bản thường còn trống khoảng 385 byte, bản `TEST_RELAY` khoảng 178 byte.
 - Kiểm chứng: build `TEST_RELAY`, chạy motor vài lần và một lần cắt, so các trường dump `F1` với số tính từ `relay_watch` cùng lần chạy.
+
+## 12. Báo AQ yếu và inverter hỏng (làm 2026-12-10, nhánh `feature/bao-binh-yeu`)
+
+**Anh quyết (2026-12-10):** làm cả hai báo. AQ yếu chỉ dùng R\*; được phép bỏ sót bình, nhưng **đã báo thì phải đúng**. Ngưỡng 2 × gốc. Báo bằng bíp + LED + log, lúc motor chạy, kêu đơn giản. Inverter hỏng gồm PP chết và ngắn mạch lúc bật PWM. ROM: bỏ code test không cần thiết.
+
+### 12.1. R\* trong firmware
+
+- Tính trong `r_log.c` (`battWin`, `rsNew`), ngay chỗ đã chụp lần chạy cho log phiên xả (mục 11).
+- **Chụp ở 0,9 s** (cửa sổ 45), Vtai / Iac là trung bình 0,4–0,9 s (25 cửa sổ 20 ms). Vtruoc là Vbat của cửa sổ tải nhỏ cuối cùng trước lần chạy. Bản đầu chụp ở 1,5 s và **bỏ sót cặp 2**: Vbat sụt dưới 19,2 V nên máy cắt `0x03` sau khoảng 1 s (lần chạy chỉ dài 0,96 s), không bao giờ tới mốc 1,5 s.
+- `R* = (Vtruoc − Vtai) × 148 / Iac`, đơn vị tương đối, 1 byte. Phép tính dùng phép chia 16 bit. Bình tốt trên bàn thử khoảng 42.
+- **Lần đo chỉ được nhận khi** thỏa hết các điều kiện sau. Mỗi điều kiện chặn một nguyên nhân làm R\* cao giả hoặc thấp giả:
+
+| Điều kiện | Chặn cái gì |
+|---|---|
+| Phiên bắt đầu khi `chargeState` = 2 (float, hoặc tự xả) | Bình chưa đầy (vừa mất điện dài, vừa khởi động) |
+| Relay nhả, PWM đã bật trước lần chạy ≥ 1 s, không có xung cắt ngắn mạch trong lần chạy | Motor chạy bằng lưới (R\* ≈ 0); dòng khởi động inverter |
+| Đã vào phiên ≥ 3 phút (`bootMin`) | Áp bề mặt sau float (+20 %) |
+| Nghỉ trước lần chạy ≥ 60 s | Vtruoc chưa hồi, R\* thấp giả (số gốc thấp sẽ thành báo nhầm) |
+| Đã xả trong phiên ≤ 380 A·s AC (khoảng 1 Ah DC) | Xả sâu làm R\* tăng (+10 % sau 3–4 Ah); bình tốt gần cạn có thể gấp đôi |
+| Iac trung bình > 1,5 A | Không phải motor |
+
+- **Số gốc:** trung vị 3 lần hợp lệ đầu tiên (giảm từ 5 xuống 3 để vừa ROM).
+- **Báo yếu:** trung vị 3 lần hợp lệ gần nhất ≥ 2 × gốc. Tức là 2 trong 3 lần gần nhất phải cao.
+- **Thay bình:** 3 lần liên tiếp ≤ 0,7 × gốc thì lấy lại gốc từ đầu và xóa cờ yếu. Lệnh xóa log (`F2`) cũng xóa gốc và cờ.
+- Lấy gốc lúc bình đã yếu sẵn (máy cũ nạp FW mới) thì chỉ dẫn tới bỏ sót, không dẫn tới báo nhầm.
+
+### 12.2. Inverter hỏng
+
+- **PP chết:** sự kiện PP (`0x05` khi xả, `LOG_AD_PP` khi tự xả) và Vbat ≥ 20 V. Vbat thấp (mất bình, đứt cầu chì, bình cạn) thì không tính.
+- **Ngắn mạch lúc bật PWM:** đợt ngắn mạch bắt đầu < 500 ms sau khi bật PWM và kết thúc bằng chốt lỗi `0x04` (đã qua 2 lần thử lại). Ngắn mạch lúc relay còn hút lưới (PWM chưa bật), ngắn mạch tự phục hồi, và ngắn mạch khi tự xả (không có thử lại) đều không tính.
+- **Xóa cờ:** PWM chạy liên tục 60 s không lỗi.
+
+### 12.3. Báo cho khách
+
+- Chỉ khi có lưới và relay hút (khách đang đứng điều khiển cửa).
+- Đèn đỏ sáng trong lúc motor chạy (dòng ≥ 0,5 A, tắt sau 1 s khi dòng nhỏ).
+- Motor bắt đầu chạy (dòng ≥ 0,5 A sau ít nhất 1 s dòng nhỏ): bíp **2 tiếng** (AQ yếu) hoặc **3 tiếng** (inverter hỏng), mỗi tiếng 0,15 s. Tối đa 1 lần mỗi ngày (`WARN_REPEAT_20MIN` = 72). Lần đầu sau khi khởi động thì kêu ngay.
+
+### 12.4. Lưu trữ
+
+- Bản ghi bộ đếm (block 3) tăng **32 → 64 B** (16 bản). Byte 30–32: 3 lần R\* gần nhất, 33: gốc, 34: số lần, 35: số lần thấp liên tiếp, 36: cờ (`LOG_F_WEAK` 1, `LOG_F_INV` 2).
+- Khởi động lần đầu với FW mới: không có bản 64 B thì lấy 30 byte của bản 32 B mới nhất, rồi xóa block lúc nạp ổn định và ghi định dạng mới. Bộ đếm không mất.
+- Bản ghi phiên xả: byte 59 là R\* hợp lệ cuối cùng trong phiên, 60 là gốc, 61 là cờ. `ups_log.py` đọc được cả 2 định dạng và in ra.
+
+### 12.5. ROM
+
+- Phần mới tốn khoảng 860 byte (-Olite). Để vừa ROM:
+  - Khung UART 500 ms (SerialPlot) chỉ build khi bật `UART_MONITOR`. Bản phát hành không có khung này, nhưng đọc log `F1` vẫn chạy.
+  - `disSOCCalcu` chỉ build khi `D_TYPE` ≠ 0, vì chỉ LED bản D dùng.
+  - `cntFind` và `warnTask` đặt vào vùng `__near`.
+- Bản phát hành còn trống: far 87 byte, near 3 byte.
+- **Bản `TEST_RELAY` không vừa ROM** (thiếu khoảng 365 byte, do khung UART 20 ms).
+
+### 12.6. Kiểm chứng đã làm (trên PC, chưa trên bo)
+
+- `tools/test_log/run_tests.sh`: thêm các kịch bản sau, tất cả đều đạt cùng với các kịch bản cũ:
+  - `rsgood`: các lần không hợp lệ bị loại, gốc đúng;
+  - `rsnotfloat`, `rsexcl`: phiên không bắt đầu từ float, xả nhiều, relay hút đều bị loại;
+  - `rsweak`: 3 lần cao thì báo; `rskeep`: cờ còn sau khi khởi động lại;
+  - `rsnew`: thay bình thì xóa cờ, lấy gốc mới;
+  - `inv`: các trường hợp PP / ngắn mạch có và không tính;
+  - `migrate`: chuyển 32 → 64 B.
+- Phát lại log bàn thử 2026-12-09 (`relay_*.csv`) qua `r_log.c` thật (`sim csv`, giả sử máy đang float lúc rút lưới):
+
+| Cặp | R\* firmware | So với gốc 42 |
+|---|---|---|
+| 1 (tốt) | 42, 42, 43, 42, 43 | ±1,2 % |
+| 2 (hỏng nặng) | 110 (lần motor trước khi cắt `0x03`); lần thứ hai bị loại vì mới nghỉ 16 s | 2,6 lần |
+| 3 (mất dung lượng) | 44–49, lần bị cắt 62 | ≤ 1,5 lần, không báo (bỏ sót đúng dự kiến) |
+
+- Trên bàn thử thật, cả 3 lần rút lưới đều diễn ra lúc máy chưa vào float (vừa nạp lại code), nên **firmware sẽ không đo**. Khi thử trên bo, phải để máy vào float (`chargeState` = 2) rồi mới rút lưới.
+- Cặp kiểu số 2: mỗi lần mất điện thường chỉ có 1 lần đo hợp lệ, nên thường **sau 2 lần mất điện có dùng cửa** máy mới báo.
+
+### 12.7. Còn phải làm
+
+1. Thử trên bo, bản phát hành:
+   - cặp tốt: số gốc, không báo;
+   - cặp yếu: báo sau 2–3 lần đo;
+   - nghe bíp, xem đèn khi motor chạy lúc có lưới;
+   - gỡ cổng PP hoặc rút giắc HV để thử cờ inverter;
+   - đọc `F1` xem các byte 59–61 và bản bộ đếm 64 B.
+2. Nạp FW mới lên máy đang có log cũ: kiểm bộ đếm được giữ.
+3. Nếu cần khung UART khi thử: bật `UART_MONITOR` (khoảng 220 byte, hiện không vừa) hoặc tạm tắt phần khác.

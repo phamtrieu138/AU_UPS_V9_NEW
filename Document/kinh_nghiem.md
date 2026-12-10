@@ -615,3 +615,16 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - Reset do LVD lúc đang xả (bình sụt làm 5V tụt) không tự chạy lại: cố ý, vì lúc đó nguồn không đủ.
   - Mất trạng thái quy tắc 4 h không tải (`battMinCal`) và `errCnt` sau khi tự chạy lại.
   - Lúc reset, các chân cầu H / PP thả nổi trong vài ms khi bus HV đang có áp. Test không thấy hiện tượng lạ, nhưng nên kiểm điện trở kéo trên sơ đồ.
+
+## 19. Báo AQ yếu bằng R\*: chụp số đo phải trước lúc máy cắt `0x03` (2026-12-10, nhánh `feature/bao-binh-yeu`)
+
+- **Hiện tượng:** phát lại log bàn thử (`tools/logs/relay_20261209_*.csv`) qua `r_log.c` thật trong bộ mô phỏng PC. Bản đầu chụp Vtai / Iac ở 1,5 s sau khi motor chạy, và **không có lần đo nào cho cặp AQ hỏng nặng (cặp 2)**.
+- **Nguyên nhân:** bình hỏng nặng sụt dưới `vbatMIN` (19,2 V) ngay khi motor chạy. Bảo vệ AQ yếu cắt `0x03` sau 1 s, nên lần chạy chỉ dài 0,96 s. Mốc 1,5 s (lấy theo `rint_calc.py`, vốn đo bình tốt) không bao giờ tới. Tức là phép đo bỏ sót đúng loại bình cần bắt.
+- **Sửa:** chụp ở 0,9 s, trung bình 0,4–0,9 s. Cặp 2 đo được R\* 110 (2,6 lần gốc). Cặp tốt vẫn ổn định ±1,2 %.
+- **Bài học:**
+  - Mốc thời gian của phép đo phải xét cùng thời gian của các bảo vệ sẽ cắt trong đúng tình huống cần đo.
+  - Phải thử thuật toán trên log của mẫu hỏng, không chỉ trên mẫu tốt.
+- **Phụ:**
+  - Bộ test PC (`tools/test_log`) đã không build được từ khi thêm `disResumeBoot` (`sim.c` thiếu biến). Đã sửa. Mỗi lần thêm biến ngoài cho `r_log.c` phải chạy lại `run_tests.sh`.
+  - Cần `ziglang` (`pip install --target <thư mục> ziglang`, rồi đặt `PYTHONPATH`).
+- **Lưu ý khi thử trên bo:** firmware chỉ đo khi phiên xả bắt đầu từ float (`chargeState` = 2). Vừa nạp code thì máy chạy bulk / hấp thu khoảng 4 h. Rút lưới lúc đó thì không có số đo nào, không phải lỗi.
