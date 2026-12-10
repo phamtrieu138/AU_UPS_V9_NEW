@@ -470,6 +470,7 @@ static void s_reboot(void) {
 	charge(4000);
 }
 
+static uint16_t crcPC(const uint8_t *p, int n);
 /* ---------------- bao AQ yeu (R*) / inverter hong */
 /* ban bo dem 64 B moi nhat trong flash (NULL: khong co) */
 static const uint8_t *cntRec(void) {
@@ -563,6 +564,32 @@ static void s_bweak(void) {
 	cut03(320);
 	showR("cat 0x03 sau ~360 A.s");
 	expect(logWarn() == LOG_F_WEAK, "cat 0x03 som khong bao AQ yeu");
+}
+/* block bo dem day (ban cu 32 B) + binh yeu cat 0x03: ban bo dem (co co) phai ghi duoc trong luc dung loi, chua co luoi */
+static void s_cntdis(void) {
+	int k;
+	uint8_t *p;
+	const uint8_t *c;
+	memset(&simFlash[3072], 0xFF, 1024);
+	for (k = 0; k < 32; k++) {			/* block day: 32 ban cu */
+		p = &simFlash[3072 + k * 32];
+		memset(p, 0, 32);
+		p[0] = LOG_T_CNT;
+		p[1] = (uint8_t) k;
+		{ uint16_t r = crcPC(p, 30); p[30] = (uint8_t) r; p[31] = (uint8_t) (r >> 8); }
+	}
+	boot(0);
+	charge(1000);						/* nap < 3s: cach cu chua xoa block */
+	batSession(1, 10);
+	motors(3);
+	out_curr_data.RMS = 320;
+	sysDis.errCode = 3;
+	setState(SYS_DIS_ERR);
+	sysDis.PWMflag = FALSE;
+	run(2000);							/* may dung loi, chua co luoi */
+	c = cntRec();
+	showR("dung loi 0x03, block bo dem day");
+	expect(c && (c[30] == LOG_F_WEAK), "block bo dem day: co khong luu duoc luc dung loi");
 }
 /* bweak roi mat nguon truoc khi luu ban bo dem (block bo dem day / chua xoa): co phai lay lai tu ban phien xa */
 static void s_brestore(void) {
@@ -863,6 +890,7 @@ int main(int argc, char **argv) {
 	else if (!strcmp(sc, "bweak")) s_bweak();
 	else if (!strcmp(sc, "bdeep")) s_bdeep();
 	else if (!strcmp(sc, "brestore")) s_brestore();
+	else if (!strcmp(sc, "cntdis")) s_cntdis();
 	else if (!strcmp(sc, "bexcl")) s_bexcl();
 	else if (!strcmp(sc, "bauto")) s_bauto();
 	else if (!strcmp(sc, "invauto")) s_invauto();

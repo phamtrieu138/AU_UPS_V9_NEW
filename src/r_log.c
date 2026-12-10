@@ -4,7 +4,7 @@
 *
 * Bo tri 4 KB (index PFDL 0..0xFFF, CPU doc truc tiep tai 0xF1000):
 *   Block 0-2: vong su kien, ban ghi 64 B (16 ban/block, 48 ban). Block ke tiep duoc xoa san luc ranh.
-*   Block 3  : bo dem tich luy, ban ghi 32 B (32 ban). Day thi chi xoa khi dang nap (co luoi).
+*   Block 3  : bo dem tich luy, ban ghi 64 B (16 ban; FW truoc 32 B). Day thi xoa khi PWM khong chay (tru SYS_OFF).
 * Ban ghi su kien: [0] loai (ghi sau cung = commit) [1-2] seq [3-5] phut chay [6] state [7] checksum header
 *                  [8-61] du lieu [62-63] CRC16. Ban ghi phien xa / ngan mach ghi dan tung byte, CRC ghi khi dong.
 * Moi thao tac flash chay nen: main goi logTask() moi 1ms, moi lan toi da 1 lenh PFDL.
@@ -405,8 +405,10 @@ static void __near cntSave(void) {
 	slot_t *q = &sl[S_CNT];
 	if ((q->st != 0) || cntErasing)
 		return;						/* ban truoc chua ghi xong / dang xoa: de lan sau */
-	if (cntPos >= CNT_N) {			/* block day: chi xoa khi dang nap on dinh */
-		if ((sysCom.state == SYS_CHARGE) && (sysCom.cnt > 3000)) {
+	/* block day: xoa roi ghi lai khi PWM khong chay (MCU duoc giu nguon o moi trang thai tru SYS_OFF). Cu: chi khi dang
+	 * nap -> binh yeu cat 0x03 -> STOP -> tat nguon truoc khi luu, mat co (thu cap AQ 2, 2026-12-10) */
+	if (cntPos >= CNT_N) {
+		if (!sysDis.PWMflag && (sysCom.state != SYS_OFF)) {
 			erasePend |= 0x08;
 			cntErasing = 1;
 		}
