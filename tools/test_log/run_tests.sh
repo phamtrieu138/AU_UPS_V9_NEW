@@ -20,6 +20,7 @@ cp e.bin i.bin; t i.bin clear
 t j.bin dumppwm; cat out.txt | grep -v "^violations"
 # bao AQ yeu (cat 0x03 som / dat) / inverter hong, chuyen doi bo dem 32 -> 64 B
 for s in bweak bdeep; do t k.bin $s; grep -v "^violations" out.txt; done
+t q.bin bweak > /dev/null; t q.bin brestore; grep -v "^violations" out.txt
 t n.bin bexcl; grep -v "^violations" out.txt
 t o.bin bauto; grep -v "^violations" out.txt
 t p.bin invauto; grep -v "^violations" out.txt

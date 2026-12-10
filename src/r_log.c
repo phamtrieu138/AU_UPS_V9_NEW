@@ -501,6 +501,14 @@ void __near logInit(void) {
 	/* phien xa moi nhat chua dong (CRC trong) = may chet giua phien */
 	if ((bestSess != 0xFF) && (get16(DFP((uint16_t) bestSess * EV_LEN + EV_LEN - 2)) == 0xFFFF))
 		deadPos = bestSess;
+	/* co bao: ban bo dem chi ghi duoc khi block con cho / dang nap (xoa block). Binh yeu lam may cat 0x03 -> STOP -> tat
+	 * nguon truoc khi luu thi co mat. Ban phien xa (ghi ngay khi dong) giu co luc dong (SE_FLAG): AQ yeu chi doi trong
+	 * phien nen lay theo phien moi nhat; inverter gop ca hai (dat ngoai phien khi phan xu phia luoi) */
+	if (bestSess != 0xFF) {
+		b = *DFP((uint16_t) bestSess * EV_LEN + SE_FLAG);
+		if (b != 0xFF)
+			cnt[C_FLAG] = (uint8_t) ((cnt[C_FLAG] & LOG_F_INV) | b);
+	}
 }
 
 /* goi khi het SYS_STARTUP: dem nguyen nhan reset, ghi ban khoi dong bat thuong, dong phien chet */

@@ -564,6 +564,14 @@ static void s_bweak(void) {
 	showR("cat 0x03 sau ~360 A.s");
 	expect(logWarn() == LOG_F_WEAK, "cat 0x03 som khong bao AQ yeu");
 }
+/* bweak roi mat nguon truoc khi luu ban bo dem (block bo dem day / chua xoa): co phai lay lai tu ban phien xa */
+static void s_brestore(void) {
+	memset(&simFlash[3072], 0xFF, 1024);	/* mat ban bo dem co co */
+	boot(0);
+	showR("khoi dong, ban bo dem mat");
+	expect(logWarn() == LOG_F_WEAK, "co AQ yeu khong lay lai tu ban phien xa");
+	charge(3500);
+}
 /* binh tot: xa ~10 lan (> 568 A.s) roi moi bi cat -> khong; khoi dong lai van giu co cu (bweak) */
 static void s_bdeep(void) {
 	boot(0);
@@ -854,6 +862,7 @@ int main(int argc, char **argv) {
 	else if (!strcmp(sc, "reboot")) s_reboot();
 	else if (!strcmp(sc, "bweak")) s_bweak();
 	else if (!strcmp(sc, "bdeep")) s_bdeep();
+	else if (!strcmp(sc, "brestore")) s_brestore();
 	else if (!strcmp(sc, "bexcl")) s_bexcl();
 	else if (!strcmp(sc, "bauto")) s_bauto();
 	else if (!strcmp(sc, "invauto")) s_invauto();
