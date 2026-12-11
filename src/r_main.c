@@ -958,6 +958,10 @@ void R_MAIN_UserInit(void)
 	R_UART0_Start();
 	R_UART0_Receive(&RXdataReceiver, 1);
 	logInit();			//mo PFDL, quet data flash (log loi)
+#ifdef LOG_DUMP_P40
+	if (!disResumeBoot)
+		logDumpBoot();	//cap nguon: day log ra P40/TOOL0 (~0.36s). Tu chay lai luc xa thi bo qua
+#endif
 	EI();
 	/* End user code. Do not edit comment generated here */
 }

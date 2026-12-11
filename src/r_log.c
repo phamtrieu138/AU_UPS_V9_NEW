@@ -12,6 +12,7 @@
 #include "r_cg_macrodriver.h"
 #include "r_cg_serial.h"
 #include "r_cg_adc.h"
+#include "r_cg_wdt.h"
 #include <string.h>
 #include "r_cg_userdefine.h"
 #include "r_log.h"
@@ -165,7 +166,10 @@ static uint8_t cnt[CNT_LEN];		/* bo dem, dung dinh dang ban ghi flash */
 static uint8_t cntReq = 0;	/* 1: luu khi cach lan truoc >= CNT_GAP_MIN; 2: co bao doi, luu ngay */
 
 /* ------------------------------------------------------------------ trang thai quan sat */
-static uint8_t startupDone = 0, clearSt = 0, dumpSt = 0, dumpWait = 0;
+static uint8_t startupDone = 0, clearSt = 0, dumpSt = 0;
+#ifndef LOG_DUMP_P40
+static uint8_t dumpWait = 0;
+#endif
 static uint8_t prevState = SYS_STARTUP;
 static uint16_t msRun = 0, msDis = 0, minSave = CNT_GAP_MIN, bootMin = 0;	/* minSave: phut tu lan luu bo dem truoc */
 static uint16_t pwmMs = 0, relayMs = 0, sinceCut = 0xFFFF, ppMs = 0, ppSec = 0, ppMs1000 = 0;
@@ -894,7 +898,7 @@ static void battWin(void) {
  * chay suot tu luc khoi dong) -> 139 xung/bit, khong phu thuoc toc do lenh. Khoa ngat tung byte (~87us). */
 #define P40_BIT		139u
 #define P40_PER		800u	/* TDR00 + 1 */
-static void __near p40Byte(uint8_t b) {
+static void __far p40Byte(uint8_t b) {
 	uint16_t f = (uint16_t) (((uint16_t) b << 1) | 0x200u);	/* start 0, 8 bit LSB truoc, stop 1 */
 	uint16_t ref, e;
 	uint8_t n;
@@ -911,21 +915,33 @@ static void __near p40Byte(uint8_t b) {
 	}
 	EI();
 }
+
+/* goi 1 lan khi cap nguon (R_MAIN_UserInit, sau logInit, truoc vong main): day lien "ULOG" + 4 KB, ~0.36s */
+void __far logDumpBoot(void) {
+	static const uint8_t hdr[8] = { 'U', 'L', 'O', 'G', (uint8_t) FIRMWARE_VER, (uint8_t) (FIRMWARE_VER >> 8), 0x00, 0x10 };
+	uint16_t i;
+	P4_bit.no0 = 1;
+	PM4_bit.no0 = 0;
+	for (i = 0; i < 8 + 4096; i++) {
+		p40Byte((i < 8) ? hdr[i] : *DFP(i - 8));
+		R_WDT_Restart();
+	}
+	PM4_bit.no0 = 1;
+}
 #endif
 
 static void __near cmdTask(void) {
-	static uint8_t hdrBuf[8] = { 'U', 'L', 'O', 'G', (uint8_t) FIRMWARE_VER, (uint8_t) (FIRMWARE_VER >> 8), 0x00, 0x10 };
-	static uint16_t dumpMs = 0;
 	uint8_t c = logCmd;
 #ifdef LOG_DUMP_P40
-	/* khoi dong xong la tu day log ra P40 1 lan (khong can lenh). Lenh F1 qua UART0 cung day ra P40 */
-	static uint8_t p40Boot = 0;
-	static uint16_t dumpPos;
-	if (!p40Boot) {
-		p40Boot = 1;
-		c = LOG_CMD_DUMP;
+	/* dump chi lam luc cap nguon (logDumpBoot); lenh F1 bo qua */
+	if (c && !clearSt) {
+		logCmd = 0;
+		if (!sysDis.PWMflag && (c == LOG_CMD_CLEAR))
+			clearSt = 1;
 	}
-#endif
+#else
+	static uint8_t hdrBuf[8] = { 'U', 'L', 'O', 'G', (uint8_t) FIRMWARE_VER, (uint8_t) (FIRMWARE_VER >> 8), 0x00, 0x10 };
+	static uint16_t dumpMs = 0;
 	/* doc / xoa duoc o moi trang thai khi PWM cau H khong chay: dump co 4096 ngat UART trong ~0.4s,
 	 * khong de chen vao ngat ADC bao ve ngan mach luc cau H dang chay */
 	if (c && !dumpSt && !clearSt) {
@@ -941,35 +957,7 @@ static void __near cmdTask(void) {
 	if (dumpSt && ((++dumpMs > 2000) || sysDis.PWMflag)) {	/* qua 2s / PWM sap chay: dung dump ngay */
 		g_uart0_tx_count = 0;		/* ngat UART khong gui tiep */
 		dumpSt = 0;
-#ifdef LOG_DUMP_P40
-		PM4_bit.no0 = 1;			/* tra P40 ve vao */
-#endif
 	}
-#ifdef LOG_DUMP_P40
-	/* moi vong 4 byte (~0.35ms), 8 + 4096 byte ~1026 vong */
-	switch (dumpSt) {
-	case 1:
-		if (fdlBusy)
-			dumpWait = 0;
-		else if (++dumpWait >= 3) {
-			P4_bit.no0 = 1;
-			PM4_bit.no0 = 0;		/* ra, muc cao (nghi) */
-			dumpPos = 0;
-			dumpSt = 2;
-		}
-		break;
-	case 2:
-		for (c = 4; c; c--) {
-			p40Byte((dumpPos < 8) ? hdrBuf[dumpPos] : *DFP(dumpPos - 8));
-			if (++dumpPos >= 8 + 4096) {
-				PM4_bit.no0 = 1;
-				dumpSt = 0;
-				break;
-			}
-		}
-		break;
-	}
-#else
 	switch (dumpSt) {
 	case 1:		/* cho flash ranh + UART gui xong khung truoc */
 		if (fdlBusy || g_uart0_tx_count)

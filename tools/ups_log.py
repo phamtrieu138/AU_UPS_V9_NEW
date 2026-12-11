@@ -493,11 +493,18 @@ def dump(port, timeout=5.0, listen=False):
             s.write(CMD_DUMP)
         buf = b""
         t0 = time.time()
+        shown = -1
         while time.time() - t0 < timeout:
             buf += s.read(max(1, s.in_waiting))
             k = buf.find(b"ULOG")
             if k >= 0 and len(buf) >= k + 8 + 4096:
                 return u16(buf[k:k + 8], 4), bytes(buf[k + 8:k + 8 + 4096])
+            if listen and len(buf) != shown:
+                shown = len(buf)
+                print("\r  nhận %d byte, ULOG %s, đầu: %s   " % (shown, "có" if k >= 0 else "chưa",
+                                                              buf[:12].hex(" ")), end="", flush=True)
+    if listen:
+        print()
     raise RuntimeError("Không nhận được đủ dữ liệu log.\n- Máy không trả log khi cầu H đang chạy PWM (đang xả ra tải);"
                        " các lúc khác (nạp, tắt, báo lỗi...) đều đọc được\n"
                        "- Kiểm tra dây TX/RX của USB-TTL và cổng COM\n- Đóng SerialPlot / phần mềm khác đang mở cổng")
