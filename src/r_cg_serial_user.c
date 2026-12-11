@@ -164,9 +164,13 @@ void uartReceiveHandle(uint8_t dataIn) {
 	case 4:
 		if (inputData == 0xEE) {
 			timeOfChargeState = 0;
-		} else if (inputData == 0xF1) {	//AA BB CC DD F1: dump 4 KB log data flash
+		}
+#ifndef LOG_DUMP_P40
+		else if (inputData == 0xF1) {	//AA BB CC DD F1: dump 4 KB log data flash
 			logCmd = LOG_CMD_DUMP;
-		} else if (inputData == 0xF2) {	//AA BB CC DD F2 5A: xoa toan bo log
+		}
+#endif
+		else if (inputData == 0xF2) {	//AA BB CC DD F2 5A: xoa toan bo log
 			uartState = 10;
 			break;
 		}

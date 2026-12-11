@@ -166,9 +166,9 @@ static uint8_t cnt[CNT_LEN];		/* bo dem, dung dinh dang ban ghi flash */
 static uint8_t cntReq = 0;	/* 1: luu khi cach lan truoc >= CNT_GAP_MIN; 2: co bao doi, luu ngay */
 
 /* ------------------------------------------------------------------ trang thai quan sat */
-static uint8_t startupDone = 0, clearSt = 0, dumpSt = 0;
+static uint8_t startupDone = 0, clearSt = 0;
 #ifndef LOG_DUMP_P40
-static uint8_t dumpWait = 0;
+static uint8_t dumpSt = 0, dumpWait = 0;
 #endif
 static uint8_t prevState = SYS_STARTUP;
 static uint16_t msRun = 0, msDis = 0, minSave = CNT_GAP_MIN, bootMin = 0;	/* minSave: phut tu lan luu bo dem truoc */
@@ -346,8 +346,10 @@ static void __near engine(void) {
 			blkSt[eraseBlk] = (blkSt[eraseBlk] == BLK_ER_USE) ? BLK_USED : BLK_BLANK;
 		return;
 	}
+#ifndef LOG_DUMP_P40
 	if (dumpSt)
 		return;						/* dang dump: CPU doc flash, khong chay lenh */
+#endif
 	if (erasePend) {
 		for (i = 0; !(erasePend & (1 << i)); i++)
 			;
@@ -1024,9 +1026,11 @@ uint8_t __near logBusy(void) {
 uint8_t __near logCntPend(void) {
 	return (uint8_t) (logOn() && (cntReq | sl[S_CNT].st | cntErasing));	/* che do test: khong luu -> khong cho */
 }
+#ifndef LOG_DUMP_P40
 uint8_t __near logDumping(void) {
 	return dumpSt != 0;
 }
+#endif
 uint8_t __near logStatus(void) {
 	uint8_t s = 0;
 	if (!logOn())
@@ -1036,8 +1040,10 @@ uint8_t __near logStatus(void) {
 #endif
 	if (logErr)
 		s |= 0x04;
+#ifndef LOG_DUMP_P40
 	if (dumpSt)
 		s |= 0x08;
+#endif
 	if (clearSt)
 		s |= 0x10;
 	return s;
