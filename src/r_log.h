@@ -10,6 +10,7 @@
 #include "r_cg_macrodriver.h"
 
 //#define LOG_DISABLE				//ban build chi de test: khong ghi gi vao flash. BAN PHAT HANH PHAI TAT
+#define LOG_DUMP_P40				//dump log ra P40/TOOL0 (115200 8N1, chi TX) 1 lan sau khoi dong + khi co lenh F1; tat = dump qua UART0
 
 /* loai ban ghi (byte 0, ghi sau cung = commit) */
 #define LOG_T_SHORT		0x51

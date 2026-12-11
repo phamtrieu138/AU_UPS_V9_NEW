@@ -889,10 +889,43 @@ static void battWin(void) {
 }
 
 /* ================================================================== dump / xoa */
+#ifdef LOG_DUMP_P40
+/* UART mem 1 day tren P40/TOOL0, 115200 8N1. Moc thoi gian = TCR00 (TAU0 kenh 0 dem lui 799..0 o fCLK 16 MHz,
+ * chay suot tu luc khoi dong) -> 139 xung/bit, khong phu thuoc toc do lenh. Khoa ngat tung byte (~87us). */
+#define P40_BIT		139u
+#define P40_PER		800u	/* TDR00 + 1 */
+static void __near p40Byte(uint8_t b) {
+	uint16_t f = (uint16_t) (((uint16_t) b << 1) | 0x200u);	/* start 0, 8 bit LSB truoc, stop 1 */
+	uint16_t ref, e;
+	uint8_t n;
+	DI();
+	ref = TCR00;
+	for (n = 10; n; n--) {
+		P4_bit.no0 = (uint8_t) (f & 1u);
+		f >>= 1;
+		do {
+			e = TCR00;
+			e = (ref >= e) ? (uint16_t) (ref - e) : (uint16_t) (ref + P40_PER - e);
+		} while (e < P40_BIT);
+		ref = (ref >= P40_BIT) ? (uint16_t) (ref - P40_BIT) : (uint16_t) (ref + P40_PER - P40_BIT);
+	}
+	EI();
+}
+#endif
+
 static void __near cmdTask(void) {
 	static uint8_t hdrBuf[8] = { 'U', 'L', 'O', 'G', (uint8_t) FIRMWARE_VER, (uint8_t) (FIRMWARE_VER >> 8), 0x00, 0x10 };
 	static uint16_t dumpMs = 0;
 	uint8_t c = logCmd;
+#ifdef LOG_DUMP_P40
+	/* khoi dong xong la tu day log ra P40 1 lan (khong can lenh). Lenh F1 qua UART0 cung day ra P40 */
+	static uint8_t p40Boot = 0;
+	static uint16_t dumpPos;
+	if (!p40Boot) {
+		p40Boot = 1;
+		c = LOG_CMD_DUMP;
+	}
+#endif
 	/* doc / xoa duoc o moi trang thai khi PWM cau H khong chay: dump co 4096 ngat UART trong ~0.4s,
 	 * khong de chen vao ngat ADC bao ve ngan mach luc cau H dang chay */
 	if (c && !dumpSt && !clearSt) {
@@ -908,7 +941,35 @@ static void __near cmdTask(void) {
 	if (dumpSt && ((++dumpMs > 2000) || sysDis.PWMflag)) {	/* qua 2s / PWM sap chay: dung dump ngay */
 		g_uart0_tx_count = 0;		/* ngat UART khong gui tiep */
 		dumpSt = 0;
+#ifdef LOG_DUMP_P40
+		PM4_bit.no0 = 1;			/* tra P40 ve vao */
+#endif
 	}
+#ifdef LOG_DUMP_P40
+	/* moi vong 4 byte (~0.35ms), 8 + 4096 byte ~1026 vong */
+	switch (dumpSt) {
+	case 1:
+		if (fdlBusy)
+			dumpWait = 0;
+		else if (++dumpWait >= 3) {
+			P4_bit.no0 = 1;
+			PM4_bit.no0 = 0;		/* ra, muc cao (nghi) */
+			dumpPos = 0;
+			dumpSt = 2;
+		}
+		break;
+	case 2:
+		for (c = 4; c; c--) {
+			p40Byte((dumpPos < 8) ? hdrBuf[dumpPos] : *DFP(dumpPos - 8));
+			if (++dumpPos >= 8 + 4096) {
+				PM4_bit.no0 = 1;
+				dumpSt = 0;
+				break;
+			}
+		}
+		break;
+	}
+#else
 	switch (dumpSt) {
 	case 1:		/* cho flash ranh + UART gui xong khung truoc */
 		if (fdlBusy || g_uart0_tx_count)
@@ -930,6 +991,7 @@ static void __near cmdTask(void) {
 			dumpSt = 0;
 		break;
 	}
+#endif
 	/* xoa: bo slot, xoa 4 block lan luot, reset RAM, ghi ban bo dem so 0 */
 	if (!clearSt || fdlBusy || erasePend)
 		return;

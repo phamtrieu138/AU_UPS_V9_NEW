@@ -6,6 +6,7 @@ Dòng lệnh:
     python ups_log.py COM5            # đọc log, lưu file .bin, in báo cáo
     python ups_log.py log.bin         # phân tích file đã lưu
     python ups_log.py COM5 --clear    # xóa toàn bộ log (hỏi xác nhận)
+    python ups_log.py COM5 --tool0    # đọc qua chân TOOL0: chỉ nối RX + GND, rồi bật / reset máy (chờ 60 s)
 
 Cần pyserial (pip install pyserial). Định dạng: Document/ke_hoach_log_flash.md, src/r_log.c.
 """
@@ -482,12 +483,14 @@ def list_ports():
     return [(p.device, p.description) for p in lp.comports()]
 
 
-def dump(port, timeout=5.0):
-    """Đọc 4 KB log. Trả về (firmware, img). Lỗi thì raise RuntimeError."""
+def dump(port, timeout=5.0, listen=False):
+    """Đọc 4 KB log. Trả về (firmware, img). Lỗi thì raise RuntimeError.
+    listen=True: không gửi lệnh, chờ máy tự đẩy log ra TOOL0 lúc khởi động."""
     import serial
     with serial.Serial(port, BAUD, timeout=0.1) as s:
         s.reset_input_buffer()
-        s.write(CMD_DUMP)
+        if not listen:
+            s.write(CMD_DUMP)
         buf = b""
         t0 = time.time()
         while time.time() - t0 < timeout:
@@ -539,7 +542,11 @@ def main():
                 return
             print("Đã xóa." if clear(src) else "Xóa chưa sạch, thử lại.")
             return
-        fw, img = dump(src)
+        if "--tool0" in sys.argv:
+            print("Đang chờ log trên TOOL0, hãy bật / reset máy (60 s)...")
+            fw, img = dump(src, 60.0, listen=True)
+        else:
+            fw, img = dump(src)
         name = save_bin(img)
         title = "Firmware %d, đã lưu %s" % (fw, name)
     if len(img) != 4096:
