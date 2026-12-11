@@ -958,6 +958,10 @@ void R_MAIN_UserInit(void)
 	R_UART0_Start();
 	R_UART0_Receive(&RXdataReceiver, 1);
 	logInit();			//mo PFDL, quet data flash (log loi)
+#ifdef LOG_DUMP_P40
+	if (!disResumeBoot)
+		logDumpBoot();	//cap nguon: day log ra P40/TOOL0 (~0.36s). Tu chay lai luc xa thi bo qua
+#endif
 	EI();
 	/* End user code. Do not edit comment generated here */
 }
@@ -969,11 +973,20 @@ void R_MAIN_UserInit(void)
 static void chargeErrWaitTask(void) {
 	static uint16_t secPrev = 0;
 	static uint8_t btnPrev = 0;
+#ifdef LOG_CLR_BTN_S
+	static uint8_t btnS = 0, clrBeep = 0;
+#endif
 	uint16_t sec = sysCom.clock.sec;
 	if (sec != secPrev) {
 		secPrev = sec;
 		if (chgWaitS != 0)
 			chgWaitS--;
+#ifdef LOG_CLR_BTN_S
+		if ((btnS < 255) && (++btnS == LOG_CLR_BTN_S)) {
+			logCmd = LOG_CMD_CLEAR;
+			clrBeep = WARN_BEEP_MS;
+		}
+#endif
 		if ((sysCom.state == SYS_CHARGE) && (sysDis.relayFlag == TRUE)) {
 			if (chgOkS < CHG_OK_RESET_S)
 				chgOkS++;
@@ -988,6 +1001,16 @@ static void chargeErrWaitTask(void) {
 	if (sysDis.pushButton && (btnPrev == 0))
 		chgWaitS = 0;
 	btnPrev = sysDis.pushButton;
+#ifdef LOG_CLR_BTN_S
+	//co luoi (SYS_CHARGE) giu nut > LOG_CLR_BTN_S - 1 giay: xoa log (bo dem + su kien), coi tit 1 tieng WARN_BEEP_MS.
+	//buzzWarn dat sau warnTask nen buzzerUpdate vong sau van thay
+	if (!sysDis.pushButton || (sysCom.state != SYS_CHARGE))
+		btnS = 0;
+	if (clrBeep) {
+		clrBeep--;
+		buzzWarn = 1;
+	}
+#endif
 }
 ///////////////////////////
 //giu nguon khi reset, goi moi vong main: dang chay bang binh (SYS_DIS / SYS_DIS_ERR) thi dat dau;

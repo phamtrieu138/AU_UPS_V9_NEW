@@ -10,6 +10,11 @@
 #include "r_cg_macrodriver.h"
 
 //#define LOG_DISABLE				//ban build chi de test: khong ghi gi vao flash. BAN PHAT HANH PHAI TAT
+#define LOG_DUMP_P40				//dump log ra P40/TOOL0 (115200 8N1, chi TX) luc cap nguon (logDumpBoot) + khi co lenh F1; tat = dump qua UART0
+#ifdef LOG_DUMP_P40
+void __far logDumpBoot(void);
+#define LOG_CLR_BTN_S	6		//co luoi giu nut 5-6s: xoa log, coi tit 1 tieng (thay lenh xoa UART khi chi co TOOL0)
+#endif
 
 /* loai ban ghi (byte 0, ghi sau cung = commit) */
 #define LOG_T_SHORT		0x51
@@ -80,7 +85,11 @@ void __near logTask(void);					//goi moi vong main 1ms
 void __near logAutoDisEnd(uint8_t reason);	//goi truoc backToChargeSystem() trong SYS_AUTO_DIS
 uint8_t __near logBusy(void);				//1: flash dang chay lenh -> khong __halt()
 uint8_t __near logCntPend(void);			//1: bo dem chua luu xong -> SYS_STOP chua tat nguon
+#ifdef LOG_DUMP_P40
+#define logDumping()	0						//dump chi luc cap nguon, khong chen khung test
+#else
 uint8_t __near logDumping(void);			//1: dang dump -> khong gui khung test
+#endif
 uint8_t __near logStatus(void);			//byte trang thai cho khung UART
 
 /* co bao khach (luu trong ban ghi bo dem, Document/phan_tich_binh_yeu.md muc 12) */

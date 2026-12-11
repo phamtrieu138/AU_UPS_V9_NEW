@@ -12,6 +12,7 @@
 #include "r_cg_macrodriver.h"
 #include "r_cg_serial.h"
 #include "r_cg_adc.h"
+#include "r_cg_wdt.h"
 #include <string.h>
 #include "r_cg_userdefine.h"
 #include "r_log.h"
@@ -165,7 +166,10 @@ static uint8_t cnt[CNT_LEN];		/* bo dem, dung dinh dang ban ghi flash */
 static uint8_t cntReq = 0;	/* 1: luu khi cach lan truoc >= CNT_GAP_MIN; 2: co bao doi, luu ngay */
 
 /* ------------------------------------------------------------------ trang thai quan sat */
-static uint8_t startupDone = 0, clearSt = 0, dumpSt = 0, dumpWait = 0;
+static uint8_t startupDone = 0, clearSt = 0;
+#ifndef LOG_DUMP_P40
+static uint8_t dumpSt = 0, dumpWait = 0;
+#endif
 static uint8_t prevState = SYS_STARTUP;
 static uint16_t msRun = 0, msDis = 0, minSave = CNT_GAP_MIN, bootMin = 0;	/* minSave: phut tu lan luu bo dem truoc */
 static uint16_t pwmMs = 0, relayMs = 0, sinceCut = 0xFFFF, ppMs = 0, ppSec = 0, ppMs1000 = 0;
@@ -342,8 +346,10 @@ static void __near engine(void) {
 			blkSt[eraseBlk] = (blkSt[eraseBlk] == BLK_ER_USE) ? BLK_USED : BLK_BLANK;
 		return;
 	}
+#ifndef LOG_DUMP_P40
 	if (dumpSt)
 		return;						/* dang dump: CPU doc flash, khong chay lenh */
+#endif
 	if (erasePend) {
 		for (i = 0; !(erasePend & (1 << i)); i++)
 			;
@@ -889,10 +895,55 @@ static void battWin(void) {
 }
 
 /* ================================================================== dump / xoa */
+#ifdef LOG_DUMP_P40
+/* UART mem 1 day tren P40/TOOL0, 115200 8N1. Moc thoi gian = TCR00 (TAU0 kenh 0 dem lui 799..0 o fCLK 16 MHz,
+ * chay suot tu luc khoi dong) -> 139 xung/bit, khong phu thuoc toc do lenh. Khoa ngat tung byte (~87us). */
+#define P40_BIT		139u
+#define P40_PER		800u	/* TDR00 + 1 */
+static void __far p40Byte(uint8_t b) {
+	uint16_t f = (uint16_t) (((uint16_t) b << 1) | 0x200u);	/* start 0, 8 bit LSB truoc, stop 1 */
+	uint16_t ref, e;
+	uint8_t n;
+	DI();
+	ref = TCR00;
+	for (n = 10; n; n--) {
+		P4_bit.no0 = (uint8_t) (f & 1u);
+		f >>= 1;
+		do {
+			e = TCR00;
+			e = (ref >= e) ? (uint16_t) (ref - e) : (uint16_t) (ref + P40_PER - e);
+		} while (e < P40_BIT);
+		ref = (ref >= P40_BIT) ? (uint16_t) (ref - P40_BIT) : (uint16_t) (ref + P40_PER - P40_BIT);
+	}
+	EI();
+}
+
+/* goi 1 lan khi cap nguon (R_MAIN_UserInit, sau logInit, truoc vong main): day lien "ULOG" + 4 KB, ~0.36s */
+void __far logDumpBoot(void) {
+	static const uint8_t hdr[8] = { 'U', 'L', 'O', 'G', (uint8_t) FIRMWARE_VER, (uint8_t) (FIRMWARE_VER >> 8), 0x00, 0x10 };
+	uint16_t i;
+	P4_bit.no0 = 1;
+	PM4_bit.no0 = 0;
+	for (i = 0; i < 8 + 4096; i++) {
+		p40Byte((i < 8) ? hdr[i] : *DFP(i - 8));
+		R_WDT_Restart();
+	}
+	PM4_bit.no0 = 1;
+}
+#endif
+
 static void __near cmdTask(void) {
+	uint8_t c = logCmd;
+#ifdef LOG_DUMP_P40
+	/* dump chi lam luc cap nguon (logDumpBoot); lenh F1 bo qua */
+	if (c && !clearSt) {
+		logCmd = 0;
+		if (!sysDis.PWMflag && (c == LOG_CMD_CLEAR))
+			clearSt = 1;
+	}
+#else
 	static uint8_t hdrBuf[8] = { 'U', 'L', 'O', 'G', (uint8_t) FIRMWARE_VER, (uint8_t) (FIRMWARE_VER >> 8), 0x00, 0x10 };
 	static uint16_t dumpMs = 0;
-	uint8_t c = logCmd;
 	/* doc / xoa duoc o moi trang thai khi PWM cau H khong chay: dump co 4096 ngat UART trong ~0.4s,
 	 * khong de chen vao ngat ADC bao ve ngan mach luc cau H dang chay */
 	if (c && !dumpSt && !clearSt) {
@@ -930,6 +981,7 @@ static void __near cmdTask(void) {
 			dumpSt = 0;
 		break;
 	}
+#endif
 	/* xoa: bo slot, xoa 4 block lan luot, reset RAM, ghi ban bo dem so 0 */
 	if (!clearSt || fdlBusy || erasePend)
 		return;
@@ -974,9 +1026,11 @@ uint8_t __near logBusy(void) {
 uint8_t __near logCntPend(void) {
 	return (uint8_t) (logOn() && (cntReq | sl[S_CNT].st | cntErasing));	/* che do test: khong luu -> khong cho */
 }
+#ifndef LOG_DUMP_P40
 uint8_t __near logDumping(void) {
 	return dumpSt != 0;
 }
+#endif
 uint8_t __near logStatus(void) {
 	uint8_t s = 0;
 	if (!logOn())
@@ -986,8 +1040,10 @@ uint8_t __near logStatus(void) {
 #endif
 	if (logErr)
 		s |= 0x04;
+#ifndef LOG_DUMP_P40
 	if (dumpSt)
 		s |= 0x08;
+#endif
 	if (clearSt)
 		s |= 0x10;
 	return s;
