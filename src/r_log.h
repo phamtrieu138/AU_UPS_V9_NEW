@@ -13,7 +13,7 @@
 #define LOG_DUMP_P40				//dump log ra P40/TOOL0 (115200 8N1, chi TX) luc cap nguon (logDumpBoot) + khi co lenh F1; tat = dump qua UART0
 #ifdef LOG_DUMP_P40
 void __far logDumpBoot(void);
-#define LOG_CLR_BTN_S	6		//co luoi giu nut 5-6s: xoa log, coi keu toi khi tha nut (thay lenh xoa UART khi chi co TOOL0)
+#define LOG_CLR_BTN_S	6		//co luoi giu nut 5-6s: xoa log, coi tit 1 tieng (thay lenh xoa UART khi chi co TOOL0)
 #endif
 
 /* loai ban ghi (byte 0, ghi sau cung = commit) */
