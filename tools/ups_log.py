@@ -7,6 +7,7 @@ Dòng lệnh:
     python ups_log.py log.bin         # phân tích file đã lưu
     python ups_log.py COM5 --clear    # xóa toàn bộ log (hỏi xác nhận)
     python ups_log.py COM5 --tool0    # đọc qua chân TOOL0: chỉ nối RX + GND, rồi bật / reset máy (chờ 60 s)
+    python ups_log.py --erase-e2      # xóa log bằng E2 Lite (cắm vào header nạp, E2 Lite cấp 3,3V)
 
 Cần pyserial (pip install pyserial). Định dạng: Document/ke_hoach_log_flash.md, src/r_log.c.
 """
@@ -521,6 +522,24 @@ def clear(port):
     return not a["events"] and (a["counters"] is None or not any(v for k, v in a["counters"].items()))
 
 
+RFP_CLI = r"C:\Program Files (x86)\Renesas Electronics\Programming Tools\Renesas Flash Programmer V3.13\rfp-cli.exe"
+
+
+def clear_e2(vo="3.3"):
+    """Xóa 4 KB data flash (0xF1000-0xF1FFF) bằng E2 Lite qua TOOL0, không đụng code flash.
+    vo: E2 Lite cấp nguồn (3.3 / 5); None = máy tự có nguồn. Trả về (ok, output)."""
+    import os
+    import subprocess
+    if not os.path.exists(RFP_CLI):
+        raise RuntimeError("Không thấy rfp-cli (Renesas Flash Programmer V3.13):\n" + RFP_CLI)
+    cmd = [RFP_CLI, "-d", "RL78", "-t", "e2l"] + (["-vo", vo] if vo else []) + \
+          ["-erase", "-range", "0xF1000,0xF1FFF", "-noquery"]
+    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    out = (r.stdout or "") + (r.stderr or "")
+    return ("Operation successful" in out) and r.returncode == 0, out
+
+
 def save_bin(img, folder="."):
     import os
     os.makedirs(folder, exist_ok=True)
@@ -539,6 +558,13 @@ def main():
     except Exception:
         pass
     src = sys.argv[1]
+    if src == "--erase-e2":
+        if input("Xóa toàn bộ log bằng E2 Lite? Gõ XOA để xác nhận: ").strip() != "XOA":
+            print("Hủy.")
+            return
+        ok, out = clear_e2()
+        print("Đã xóa." if ok else "Xóa lỗi:\n" + out)
+        return
     if src.lower().endswith(".bin"):
         img = open(src, "rb").read()
         title = src

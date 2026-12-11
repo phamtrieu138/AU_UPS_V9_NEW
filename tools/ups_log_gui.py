@@ -62,6 +62,8 @@ class App(tk.Tk):
         self.port = ttk.Combobox(top, width=32, state="readonly")
         self.port.pack(side="left", padx=4)
         ttk.Button(top, text="↻", width=3, command=self.refresh_ports).pack(side="left")
+        self.tool0 = tk.BooleanVar(value=True)
+        ttk.Checkbutton(top, text="Qua TOOL0", variable=self.tool0).pack(side="left", padx=(10, 0))
         self.b_read = ttk.Button(top, text="Đọc log từ máy", command=self.do_read)
         self.b_read.pack(side="left", padx=(16, 4))
         self.b_clear = ttk.Button(top, text="Xóa log trong máy", command=self.do_clear)
@@ -90,7 +92,7 @@ class App(tk.Tk):
         t.tag_configure("dim", foreground="#666666")
         t.tag_configure("tag", foreground="#b00020")
 
-        self.status = tk.StringVar(value="Chọn cổng COM rồi bấm \"Đọc log từ máy\". Không đọc được lúc cầu H đang chạy PWM.")
+        self.status = tk.StringVar(value="Chọn cổng COM, bấm \"Đọc log từ máy\" rồi cấp nguồn cho máy (chế độ TOOL0).")
         ttk.Label(self, textvariable=self.status, relief="sunken", anchor="w", padding=4).pack(fill="x", side="bottom")
 
         self.refresh_ports()
@@ -156,17 +158,22 @@ class App(tk.Tk):
         if not port:
             return
 
+        t0 = self.tool0.get()
+
         def work():
-            fw, img = U.dump(port)
+            fw, img = U.dump(port, 60.0, listen=True) if t0 else U.dump(port)
             return fw, img, U.save_bin(img, self._logdir())
 
         def done(res):
             fw, img, name = res
             self.show(img, "Đọc từ %s – firmware %d – đã lưu %s" % (port, fw, os.path.basename(name)))
             self.status.set("Đã đọc log và lưu %s" % name)
-        self._run("Đang đọc log từ %s..." % port, work, done)
+        self._run(("Đang chờ log trên %s – hãy CẤP NGUỒN (hoặc tắt / bật lại) cho máy (chờ 60 s)..." if t0
+                   else "Đang đọc log từ %s...") % port, work, done)
 
     def do_clear(self):
+        if self.tool0.get():
+            return self.do_clear_e2()
         port = self._port()
         if not port:
             return
@@ -195,6 +202,28 @@ class App(tk.Tk):
                 messagebox.showwarning("Xóa log", "Đã gửi lệnh xóa nhưng đọc lại vẫn còn dữ liệu. Thử lại." + extra)
         self._run("Đang xóa log trong máy...", work, done)
 
+    def do_clear_e2(self):
+        if not messagebox.askyesno("Xóa log bằng E2 Lite",
+                                   "Xóa TOÀN BỘ log trong máy (sự kiện và bộ đếm) bằng E2 Lite?\n\n"
+                                   "- Đọc log ra lưu trước khi xóa.\n"
+                                   "- Tháo USB-TTL, cắm E2 Lite vào header nạp. E2 Lite cấp nguồn 3,3V cho máy.\n"
+                                   "- Chỉ xóa vùng log, firmware giữ nguyên.\n\nViệc này không hoàn tác được.",
+                                   icon="warning", default="no"):
+            return
+
+        def work():
+            return U.clear_e2()
+
+        def done(res):
+            ok, out = res
+            if ok:
+                self.status.set("Đã xóa log bằng E2 Lite.")
+                messagebox.showinfo("Xóa log", "Đã xóa xong. Đọc lại để kiểm tra: tháo E2 Lite, nối USB-TTL, bấm Đọc rồi cấp nguồn.")
+            else:
+                self.status.set("Xóa bằng E2 Lite lỗi.")
+                messagebox.showerror("Xóa log", "Xóa lỗi:\n\n" + out[-1500:])
+        self._run("Đang xóa log bằng E2 Lite...", work, done)
+
     def do_open(self):
         f = filedialog.askopenfilename(initialdir=self._logdir(), filetypes=[("Log UPS", "*.bin"), ("Tất cả", "*.*")])
         if not f:
@@ -222,10 +251,13 @@ class App(tk.Tk):
         t.configure(state="normal")
         t.delete("1.0", "end")
         t.insert("end", "Hướng dẫn\n", "h1")
-        t.insert("end", "1. Nối USB-TTL vào cổng UART của UPS (TX, RX, GND), chọn đúng cổng COM.\n"
-                        "2. Đọc / xóa được ở mọi trạng thái, trừ lúc cầu H đang chạy PWM (đang xả ra tải).\n"
-                        "3. Bấm \"Đọc log từ máy\": log được lưu vào thư mục logs và phân tích ngay.\n"
-                        "4. \"Xóa log trong máy\": dùng khi xuất xưởng hoặc sau khi sửa xong máy.\n"
+        t.insert("end", "Qua TOOL0 (mặc định, firmware có LOG_DUMP_P40):\n"
+                        "1. Nối USB-TTL vào header nạp: RX → TOOL0, GND → GND (không cần TX). USB-TTL phải chịu 5V.\n"
+                        "   Cắm USB vào máy tính TRƯỚC khi cấp nguồn cho UPS.\n"
+                        "2. Bấm \"Đọc log từ máy\" rồi cấp nguồn (hoặc tắt / bật lại) UPS: máy tự đẩy log ra lúc khởi động.\n"
+                        "3. \"Xóa log trong máy\": dùng E2 Lite cắm vào header nạp (cần Renesas Flash Programmer).\n"
+                        "Bỏ chọn \"Qua TOOL0\" = cách cũ qua cổng UART (TX, RX, GND), firmware không có LOG_DUMP_P40.\n\n"
+                        "4. Log đọc về được lưu vào thư mục logs và phân tích ngay. Xóa log khi xuất xưởng / sửa xong máy.\n"
                         "5. \"Mở file log...\" để xem lại file .bin đã lưu.\n\n"
                         "Đóng SerialPlot trước khi dùng (hai phần mềm không mở chung một cổng COM được).\n", "dim")
         t.insert("end", "Máy ghi gì vào log và khi nào\n", "h1")
