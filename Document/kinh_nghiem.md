@@ -661,3 +661,21 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - **Trên RL78 (có parity RAM), không bao giờ đọc một biến chưa ghi**, kể cả để "kiểm xem có phải rác không". Biến ở section không khởi tạo phải được kiểm một lần lúc khởi động với `RPERDIS = 1` rồi xem `RPEF`.
   - Test tính năng dùng RAM giữ qua reset phải có bước **tắt nguồn hẳn**: rút E2 Lite, rút USB-TTL, tháo bình vài giây, rồi mới bấm nút.
   - Reset lặp không rõ lý do: đọc RESF đầu tiên (đẩy ra TOOL0), đừng đoán theo hiện tượng LED. Mất cả buổi thử bản A/B/C/D theo phỏng đoán trước khi đọc RESF.
+
+## 22. Giảm ROM để bản D vừa 16 KB (2026-12-16, nhánh `fix/thieu-rom-ban-d` → `fix/khung-uart-fct` → `fix/den-ban-d`)
+
+- **Bối cảnh:** sau tính năng báo AQ yếu, D1000 / D2000 tràn ROM (~534 / 454 B), P1000 chỉ còn 75 B.
+- **Đã làm (ROM trống bản phát hành, P1000 / D1000):** gốc 75 / tràn → hiện tại 1332 / 877 B.
+  - Bỏ `-far_rom` trong `.cproject` (đặt từ 2022, không cần cho chip 16 KB): khoảng 1 KB, lợi lớn nhất.
+  - Gọn `r_log.c`: bỏ chuyển đổi bộ đếm 32 B (chưa bản phát hành nào có), gộp hàm trùng, bỏ phép `%`; bỏ bitmap byte đã ghi, đọc thẳng data flash (`img` khác `0xFF` mà flash còn `0xFF` = cần ghi). Định dạng và thứ tự ghi giữ nguyên: 19 ảnh flash mô phỏng giống hệt từng byte.
+  - Bỏ hàm / biến không ai dùng (~120 B), viết gọn đèn bản D (151 B, chạy song song bản cũ trên PC 3 triệu lần gọi, `D0`–`D2` giống hệt).
+- **Không làm:** ghi bản ghi log một lần (mất mốc cuối phiên chết / ngắn mạch khi máy chết), bỏ dữ liệu log (bước 2), tối ưu linker `-optimize=branch,symbol_delete` (~208 B, đổi mã máy toàn chương trình). Để dành khi cần thêm chỗ.
+- **Phát hiện phụ:**
+  - **Khung UART0 500 ms là giao diện máy test FCT**: `ab79de9` đã tắt nhầm để lấy ROM (và `LOG_DUMP_P40` bỏ `R_UART0_Send`) → bản mới làm FCT không đọc được. Đã khôi phục nguyên dạng V9.2.1 (13 byte, không checksum), đọc trên bo đúng, chu kỳ ~500 ms.
+  - **Bản D: `warnTask` ghi `LED_RED = 1` mà `LED_RED` là chân `D0` của mạch quét đèn D** → khi báo AQ yếu sáng sai đèn. Lỗi nằm im vì bản D tràn ROM nên chưa từng build. Sửa: bản D đặt cờ `ledWarnD`, `ledDmoi` bật đèn đỏ trong vòng quét.
+- **Thử trên bo P1000:** log cũ đọc đúng, phiên xả có motor, quá tải, ngắn mạch đầu ra (phát hiện 1 mẫu ~150 µs, retry 3 lần rồi chốt `0x04`), máy chết giữa phiên giữ mốc cuối, xoá log bằng nút, khung FCT. Đạt. **Chưa thử: bo D, máy FCT thật.**
+- **Bài học:**
+  - Trước khi bỏ một chức năng để lấy ROM, hỏi chức năng đó có ai bên ngoài dùng không (máy test, phần mềm). Khung UART "để theo dõi" hoá ra là giao diện FCT.
+  - Option biên dịch cũ (`-far_rom`) có thể tốn cả KB: đo trước khi sửa code.
+  - Mỗi biến thể build (P/D, 1000/2000) phải build được ở mọi commit; biến thể không build được thì lỗi của nó nằm im (đèn D).
+  - Chân dùng chung (đèn thường / mạch quét D) phải được ghi qua một chỗ duy nhất.
