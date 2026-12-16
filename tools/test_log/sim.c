@@ -824,38 +824,6 @@ static uint16_t crcPC(const uint8_t *p, int n) {
 	}
 	return c;
 }
-static void s_migrate(void) {
-	int k;
-	uint8_t *p;
-	const uint8_t *c;
-	memset(&simFlash[3072], 0xFF, 1024);
-	for (k = 0; k < 5; k++) {			/* 5 ban cu, seq 100..104, gio chay = 1000 + k phut */
-		p = &simFlash[3072 + k * 32];
-		memset(p, 0, 32);
-		p[0] = LOG_T_CNT;
-		p[1] = (uint8_t) (100 + k);
-		p[3] = (uint8_t) ((1000 + k) & 0xFF);
-		p[4] = (uint8_t) ((1000 + k) >> 8);
-		p[21] = 7;						/* qua tai 7 lan */
-		p[29] = 0x77;
-		{ uint16_t r = crcPC(p, 30); p[30] = (uint8_t) r; p[31] = (uint8_t) (r >> 8); }
-	}
-	boot(0);
-	charge(3500);
-	disStart();							/* dong phien xa -> yeu cau luu bo dem */
-	dis(3000, 0);
-	charge(8000);						/* block cu day: xoa luc nap on dinh roi ghi ban 64 B */
-	c = cntRec();
-	if (!c) {
-		fail("chua ghi ban bo dem 64B sau khi chuyen doi");
-		return;
-	}
-	printf("chuyen doi: seq %d, gio chay %d, qua tai %d, peak 0x%02X, co %d\n",
-			c[1] | c[2] << 8, c[3] | c[4] << 8, c[21], c[29], c[30]);
-	expect((c[3] | c[4] << 8) >= 1004 && c[21] == 7 && c[29] == 0x77 && c[30] == 0,
-			"chuyen doi bo dem 32B -> 64B sai");
-	expect((uint16_t) (c[1] | c[2] << 8) > 104, "seq bo dem khong tiep tuc");
-}
 
 /* phat lai log relay_watch.py (1 dong = 1 cua so 20ms) qua r_log.c that: in moi lan R* hop le */
 static char simClock[32];
@@ -952,7 +920,6 @@ int main(int argc, char **argv) {
 	else if (!strcmp(sc, "bauto")) s_bauto();
 	else if (!strcmp(sc, "invauto")) s_invauto();
 	else if (!strcmp(sc, "inv")) s_inv();
-	else if (!strcmp(sc, "migrate")) s_migrate();
 	else if (!strcmp(sc, "csv") && (argc > 3)) s_csv(argv[3]);
 	else {
 		printf("kich ban la\n");

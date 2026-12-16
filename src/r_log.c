@@ -36,7 +36,6 @@ uint8_t disRsCnt, disRsCntN;
 #define CNT_BASE		3072u
 #define CNT_LEN			64
 #define CNT_N			16
-#define CNT_LEN_OLD		32		/* FW truoc: 32 B/ban, 32 ban (logInit chuyen doi 30 byte dau) */
 #ifndef DFP
 #define DFP(i)			((uint8_t *) (0x1000u + (i)))	/* data flash 0xF1000 (near). Test tren PC dinh nghia lai */
 #endif
@@ -241,6 +240,18 @@ static uint8_t __near logOn(void) {
 	return startupDone && (timeOfChargeState != 0) && (clearSt == 0);
 #endif
 }
+uint8_t __near logVbNow(void) {
+	uint16_t v = Vbat_data.RMS;
+	return (v <= 1800) ? 0 : ((v >= 3075) ? 255 : (uint8_t) ((v - 1800) / 5));
+}
+uint8_t __near logRmsNow(void) {
+	return (out_curr_data.RMS >= 1020) ? 255 : (uint8_t) (out_curr_data.RMS >> 2);
+}
+/* Vbat, HV (2 + 2 byte) vao p[0..3] */
+static void __near putVbHv(uint8_t *p) {
+	put16(p, Vbat_data.RMS);
+	put16(p + 2, HV_data.RMS);
+}
 static uint8_t __near hvByte(void) {
 	return (HV_data.RMS >= 510) ? 255 : (uint8_t) (HV_data.RMS >> 1);
 }
@@ -250,6 +261,15 @@ static uint8_t __near blankAt(uint16_t a, uint16_t n) {
 		if (*p++ != 0xFF)
 			return 0;
 	return 1;
+}
+static uint8_t __near hdrSum(const uint8_t *p) {	/* checksum header = tong byte 0..6 */
+	uint8_t i, s = 0;
+	for (i = 0; i < 7; i++)
+		s += p[i];
+	return s;
+}
+static uint8_t __near isNewer(uint8_t best, uint16_t sq, uint16_t bestSq) {	/* seq moi hon (tinh ca quan vong) */
+	return (best == 0xFF) || ((int16_t) (sq - bestSq) > 0);
 }
 static uint8_t __near slotInBlk(uint8_t b) {	/* slot su kien dang dung block b */
 	uint8_t s;
@@ -282,7 +302,7 @@ static uint8_t * __near hdr(uint8_t s, uint8_t type) {
 /* cap vi tri trong vong su kien cho slot s, dien seq + checksum header */
 static void __near alloc(uint8_t s) {
 	slot_t *q = &sl[s];
-	uint8_t b, i, sum;
+	uint8_t b, i;
 	if (nextPos >= EV_N)
 		nextPos = 0;
 	b = (uint8_t) (nextPos / EV_PER_BLK);
@@ -298,16 +318,15 @@ static void __near alloc(uint8_t s) {
 	q->addr = (uint16_t) nextPos * EV_LEN;
 	nextPos++;
 	if ((nextPos % EV_PER_BLK) == 0) {	/* vua dung o cuoi block: hen xoa san block ke tiep (cu nhat) */
-		i = (uint8_t) ((b + 1) % 3);	/* -> luon giu it nhat 2 block day = 32 ban */
+		i = (uint8_t) (b + 1);			/* -> luon giu it nhat 2 block day = 32 ban */
+		if (i >= 3)
+			i = 0;
 		if (blkSt[i] == BLK_USED)
 			blkSt[i] = BLK_NEED;
 	}
 	evSeq++;
 	put16(&q->img[1], evSeq);
-	sum = 0;
-	for (i = 0; i < 7; i++)
-		sum += q->img[i];
-	q->img[7] = sum;
+	q->img[7] = hdrSum(q->img);
 	q->st = 1;
 }
 static void __near closeSlot(uint8_t s) {
@@ -433,25 +452,8 @@ static void __near cntSave(void) {
 }
 
 /* ================================================================== khoi dong */
-/* ban bo dem hop le (loai + CRC) co seq moi nhat trong block 3, ban dai len byte; 0xFF: khong co */
-static uint8_t __near cntFind(uint8_t len, uint8_t n) {
-	uint8_t i, best = 0xFF;
-	uint16_t sq, bestSq = 0;
-	const uint8_t *p;
-	for (i = 0; i < n; i++) {
-		p = DFP(CNT_BASE + (uint16_t) i * len);
-		if ((p[0] != LOG_T_CNT) || (crc16(p, (uint8_t) (len - 2)) != get16(&p[len - 2])))
-			continue;
-		sq = get16(&p[C_SEQ]);
-		if ((best == 0xFF) || ((int16_t) (sq - bestSq) > 0)) {
-			best = i;
-			bestSq = sq;
-		}
-	}
-	return best;
-}
 void __near logInit(void) {
-	uint8_t i, best = 0xFF, bestSess = 0xFF, b, sum;
+	uint8_t i, best = 0xFF, bestSess = 0xFF, b;
 	uint16_t sq, bestSq = 0, sessSq = 0;
 	const uint8_t *p;
 	fdlDesc.fx_MHz_u08 = 16;			/* HOCO 16 MHz (option byte E9) */
@@ -460,36 +462,37 @@ void __near logInit(void) {
 		logErr = 1;
 	for (i = 0; i < 100; i++)			/* cho data flash san sang doc truc tiep sau DFLEN = 1 */
 		NOP();
-	/* bo dem: ban hop le co seq moi nhat. Chua co ban 64 B thi lay ban 32 B cua FW truoc (30 byte dau
-	 * cung dinh dang), danh dau block day -> xoa luc nap on dinh roi ghi dinh dang moi */
+	/* bo dem: ban hop le (loai + CRC) co seq moi nhat trong block 3 */
+	for (i = 0; i < CNT_N; i++) {
+		p = DFP(CNT_BASE + (uint16_t) i * CNT_LEN);
+		if ((p[0] != LOG_T_CNT) || (crc16(p, CNT_LEN - 2) != get16(&p[CNT_LEN - 2])))
+			continue;
+		sq = get16(&p[C_SEQ]);
+		if (isNewer(best, sq, bestSq)) {
+			best = i;
+			bestSq = sq;
+		}
+	}
 	cntPos = 0;
-	best = cntFind(CNT_LEN, CNT_N);
 	if (best != 0xFF) {
 		memcpy(cnt, DFP(CNT_BASE + (uint16_t) best * CNT_LEN), CNT_LEN);
 		cntPos = (uint8_t) (best + 1);
-	} else if ((best = cntFind(CNT_LEN_OLD, 1024 / CNT_LEN_OLD)) != 0xFF) {
-		memcpy(cnt, DFP(CNT_BASE + (uint16_t) best * CNT_LEN_OLD), CNT_LEN_OLD - 2);
-		cntPos = CNT_N;
 	}
 	while ((cntPos < CNT_N) && !blankAt(CNT_BASE + (uint16_t) cntPos * CNT_LEN, CNT_LEN))
 		cntPos++;
 	/* su kien: header hop le, seq moi nhat; phien xa moi nhat */
 	best = 0xFF;
+	bestSq = 0;
 	for (i = 0; i < EV_N; i++) {
 		p = DFP((uint16_t) i * EV_LEN);
-		if ((p[0] < LOG_T_SHORT) || (p[0] > LOG_T_FAULT))
-			continue;
-		sum = 0;
-		for (b = 0; b < 7; b++)
-			sum += p[b];
-		if (sum != p[7])
+		if ((p[0] < LOG_T_SHORT) || (p[0] > LOG_T_FAULT) || (hdrSum(p) != p[7]))
 			continue;
 		sq = get16(&p[1]);
-		if ((best == 0xFF) || ((int16_t) (sq - bestSq) > 0)) {
+		if (isNewer(best, sq, bestSq)) {
 			best = i;
 			bestSq = sq;
 		}
-		if ((p[0] == LOG_T_SESSION) && ((bestSess == 0xFF) || ((int16_t) (sq - sessSq) > 0))) {
+		if ((p[0] == LOG_T_SESSION) && isNewer(bestSess, sq, sessSq)) {
 			bestSess = i;
 			sessSq = sq;
 		}
@@ -499,7 +502,9 @@ void __near logInit(void) {
 	nextPos = 0;
 	if (best != 0xFF) {
 		evSeq = bestSq;
-		nextPos = (uint8_t) ((best + 1) % EV_N);
+		nextPos = (uint8_t) (best + 1);
+		if (nextPos >= EV_N)
+			nextPos = 0;
 		/* bo qua vi tri do (ghi do dang luc mat dien) trong cung block */
 		while (((nextPos % EV_PER_BLK) != 0) && !blankAt((uint16_t) nextPos * EV_LEN, EV_LEN))
 			nextPos = (uint8_t) (nextPos + 1);
@@ -672,7 +677,7 @@ static void __near burstEnd(uint8_t res) {
 }
 
 static void __near ppEvent(uint8_t mode) {
-	uint8_t *p, i;
+	uint8_t *p, i, j;
 	cInc(C_PPF);
 	cntReq |= 1;
 	if (Vbat_data.RMS >= INV_PP_VBAT_MIN) {
@@ -683,12 +688,15 @@ static void __near ppEvent(uint8_t mode) {
 		return;
 	p = hdr(S_MISC, LOG_T_PP);
 	put16(&p[8], ppSec);
-	put16(&p[11], Vbat_data.RMS);
-	put16(&p[13], HV_data.RMS);
+	putVbHv(&p[11]);
 	p[15] = (sinceCut < 1000) ? 1 : 0;
 	p[16] = mode;
-	for (i = 0; i < 15; i++)		/* theo thu tu thoi gian: cu nhat truoc */
-		memcpy(&p[17 + i * 3], &ring10[((ring10Idx + i) % 15) * 3], 3);
+	j = ring10Idx;					/* theo thu tu thoi gian: cu nhat truoc */
+	for (i = 0; i < 15 * 3; i += 3) {
+		memcpy(&p[17 + i], &ring10[j * 3], 3);
+		if (++j >= 15)
+			j = 0;
+	}
 	alloc(S_MISC);
 	closeSlot(S_MISC);
 }
@@ -707,8 +715,7 @@ static void __near faultEvent(uint8_t code, uint8_t mode, uint8_t cOff) {
 			p[10] = i;
 			break;
 		}
-	put16(&p[11], Vbat_data.RMS);
-	put16(&p[13], HV_data.RMS);
+	putVbHv(&p[11]);
 	put16(&p[15], out_curr_data.RMS);
 	k = logCycIdx;
 	for (i = 0; i < LOG_CYC_N; i++) {
@@ -724,9 +731,6 @@ static void __near faultEvent(uint8_t code, uint8_t mode, uint8_t cOff) {
 }
 
 /* ================================================================== phien xa */
-static uint8_t __near vbNow(void) {
-	return logVbCode(Vbat_data.RMS);
-}
 static void battWin(void);
 static void __near sessTask(uint8_t st, uint8_t on) {
 	uint8_t *p = sl[S_SESS].img;
@@ -806,7 +810,7 @@ static void __near sessTask(uint8_t st, uint8_t on) {
 	for (i = 0; i < 6; i++)
 		if ((ppMs == ppCurveMs[i]) && (p[SE_HV + i] == 0xFF)) {
 			p[SE_HV + i] = hvByte();
-			p[SE_VB + i] = logVbCode(Vbat_data.RMS);
+			p[SE_VB + i] = logVbNow();
 		}
 	/* thong ke */
 	if (sysDis.errCode != 0)
@@ -866,7 +870,7 @@ static void battWin(void) {
 			bRunW = 0;
 			bIdleW = 0;
 		}
-		bVend = vbNow();			/* cua so tai nho cuoi cung = Vtruoc cua lan chay sau */
+		bVend = logVbNow();			/* cua so tai nho cuoi cung = Vtruoc cua lan chay sau */
 		if (bIdleW != 0xFFFF)
 			bIdleW++;
 		return;
@@ -878,7 +882,7 @@ static void battWin(void) {
 	if (bRunW != 0xFF)
 		bRunW++;
 	if (bRunW > RUN_CAP_W - RUN_AVG_W) {	/* <= 25 x 254: khong tran */
-		bVsum += vbNow();
+		bVsum += logVbNow();
 		bIsum += sat8(r >> 1);
 	}
 	if (bRunW != RUN_CAP_W)			/* lan chay = Iac >= RELAY_IDLE_CURR (0.5A) lien tuc 0.9s (thong nhat voi anh) */
@@ -1031,6 +1035,7 @@ uint8_t __near logDumping(void) {
 	return dumpSt != 0;
 }
 #endif
+#if defined(UART_MONITOR) || defined(CURR_DIAG) || defined(LOG_SIM)
 uint8_t __near logStatus(void) {
 	uint8_t s = 0;
 	if (!logOn())
@@ -1048,6 +1053,7 @@ uint8_t __near logStatus(void) {
 		s |= 0x10;
 	return s;
 }
+#endif
 
 void __near logTask(void) {
 	uint8_t st = (uint8_t) sysCom.state, on, b;
@@ -1138,8 +1144,8 @@ void __near logTask(void) {
 		tick10 = 0;
 		b = (uint8_t) (ring10Idx * 3);
 		ring10[b] = hvByte();
-		ring10[b + 1] = logVbCode(Vbat_data.RMS);
-		ring10[b + 2] = (out_curr_data.RMS >= 1020) ? 255 : (uint8_t) (out_curr_data.RMS >> 2);
+		ring10[b + 1] = logVbNow();
+		ring10[b + 2] = logRmsNow();
 		if (++ring10Idx >= 15)
 			ring10Idx = 0;
 	}

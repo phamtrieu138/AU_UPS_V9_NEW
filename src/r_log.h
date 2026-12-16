@@ -45,8 +45,10 @@ void __far logDumpBoot(void);
 #define LOG_POST_N		8
 #define LOG_CYC_N		16		//phai la 2^n
 
-/* ma Vbat 1 byte: (V - 1800) / 5, don vi 10mV -> 50mV/buoc, 18.00..30.75V */
-#define logVbCode(v)	((uint8_t) (((v) <= 1800) ? 0 : (((v) >= 3075) ? 255 : (((v) - 1800) / 5))))
+/* ma Vbat 1 byte: (Vbat_data.RMS - 1800) / 5, don vi 10mV -> 50mV/buoc, 18.00..30.75V */
+uint8_t __near logVbNow(void);
+/* dong ra 1 byte: out_curr_data.RMS / 4 (0.04A/buoc), kep 255 */
+uint8_t __near logRmsNow(void);
 
 /* bien ISR (r_cg_adc_user.c) */
 extern volatile int8_t logPre[LOG_PRE_N];
@@ -90,7 +92,9 @@ uint8_t __near logCntPend(void);			//1: bo dem chua luu xong -> SYS_STOP chua ta
 #else
 uint8_t __near logDumping(void);			//1: dang dump -> khong gui khung test
 #endif
-uint8_t __near logStatus(void);			//byte trang thai cho khung UART
+#if defined(UART_MONITOR) || defined(CURR_DIAG) || defined(LOG_SIM)
+uint8_t __near logStatus(void);			//byte trang thai cho khung UART (chi ban test)
+#endif
 
 /* co bao khach (luu trong ban ghi bo dem, Document/phan_tich_binh_yeu.md muc 12) */
 #define LOG_F_WEAK		0x01		//AQ yeu: trung vi 3 lan R* hop le >= RS_WEAK_X x so goc

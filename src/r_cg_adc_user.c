@@ -464,8 +464,8 @@ void __near currRmsUpdate(void) {
 	currWinSeq++;
 #endif
 	//log: RMS/4 va ma Vbat moi chu ky (cho ban ghi qua tai)
-	logRms[logCycIdx] = (out_curr_data.RMS < 1020) ? (uint8_t) (out_curr_data.RMS >> 2) : 255;
-	logVb[logCycIdx] = logVbCode(Vbat_data.RMS);
+	logRms[logCycIdx] = logRmsNow();
+	logVb[logCycIdx] = logVbNow();
 	logCycIdx = (uint8_t) ((logCycIdx + 1) & (LOG_CYC_N - 1));
 }
 void ADCdataInit(void) {

@@ -24,7 +24,7 @@ cp a.bin g.bin; t g.bin testmode; cmp -s a.bin g.bin || { echo "LOI: che do test
 cp e.bin h.bin; SIM=sim_u t h.bin dump; grep -q "dump OK" out.txt || { echo "LOI: dump"; fail=1; }
 cp e.bin i.bin; t i.bin clear
 SIM=sim_u t j.bin dumppwm; cat out.txt | grep -v "^violations"
-# bao AQ yeu (cat 0x03 som / dat) / inverter hong, chuyen doi bo dem 32 -> 64 B
+# bao AQ yeu (cat 0x03 som / dat) / inverter hong
 for s in bweak bdeep; do t k.bin $s; grep -v "^violations" out.txt; done
 t q.bin bweak > /dev/null; t q.bin brestore; grep -v "^violations" out.txt
 t u.bin bweak > /dev/null; t u.bin bsmall; grep -v "^violations" out.txt
@@ -34,7 +34,6 @@ t n.bin bexcl; grep -v "^violations" out.txt
 t o.bin bauto; grep -v "^violations" out.txt
 t p.bin invauto; grep -v "^violations" out.txt
 t l.bin inv; grep -v "^violations" out.txt
-t m.bin migrate; grep -v "^violations" out.txt
 n=$(python "$D/../ups_log.py" e.bin | grep -c "^#"); echo "vong su kien sau 140 loi: giu $n ban"; [ "$n" -lt 32 ] && fail=1
 [ $fail -eq 0 ] && echo "TAT CA OK" || echo "CO LOI"
 exit $fail
