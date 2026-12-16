@@ -641,3 +641,41 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - Chỉ số dùng để báo phải so được giữa các lần đo **mà không cần biết tải**, hoặc tải phải cố định (tải giả).
   - Trước khi chốt một chỉ số, thử thay loại tải trên cùng một bình xem chỉ số đổi bao nhiêu.
 - **Phụ:** bộ phát lại CSV (`sim csv`) từng đọc nhầm cột `day` thành `err`, nên mọi lần cắt `0x03` bị bỏ qua. Khi kết quả phát lại "không có gì xảy ra", kiểm lại bộ đọc trước khi kết luận về firmware.
+
+## 21. NGHIÊM TRỌNG: đọc RAM không khởi tạo → reset do parity RAM, bấm nút không lên máy (2026-12-16, nhánh `fix/parity-ram-noinit`)
+
+- **Hiện tượng:** cắm bình 27 V, không lưới, bấm nút: không có còi, 3 LED nháy theo nhịp khoảng 1,4 s, máy như bị reset liên tục. Bản `829109f` (trước bước giảm ROM) cũng bị, nên không phải do bước 0 / `-far_rom`. Tắt LVD (bản D) vẫn bị.
+- **Cách tìm:** bản chẩn đoán F đẩy mã ra TOOL0 (`AA 52 <RESF>`, `I` sau `logInit`, `E` hết init, `S <state>`), đọc bằng USB-TTL. Lần đầu RESF 0x00 (POR). Sau đó cứ khoảng 1,4 s lại reset với **RESF 0x04 = lỗi parity RAM**, luôn đúng lúc bấm nút chuyển `SYS_INIT` → `SYS_DIS`.
+- **Nguyên nhân:** `disMarkTask()` (`r_main.c`) ở `SYS_DIS` đọc `disRsCnt` / `disRsCntN` để kiểm cặp đảo bit (`disRsCnt != ~disRsCntN`). Hai biến này nằm ở section `LOG_NOINIT` (cstart không xoá), sau POR chưa từng được ghi. **RL78 đọc một ô RAM chưa từng ghi thì bit parity sai → reset (RPERF, RESF bit 2)**, trước khi kịp so sánh. Nút vẫn đang giữ nên sau reset lại vào `SYS_DIS` và lại reset: vòng lặp.
+  - Đoạn kiểm này thêm ở `2a90a78` (mục 18) chính để chống "RAM rác", nhưng chỉ đúng với vi điều khiển không có parity RAM. Trên RL78, đọc RAM rác đã là lỗi.
+  - Test ngày 08/12 vẫn đạt vì RAM được giữ qua các lần tắt (USB-TTL / E2 Lite cấp ngược nguồn vào MCU, xem mục 18). Hôm nay tắt nguồn hẳn → RAM rác thật → lộ lỗi.
+  - Cùng loại lỗi: `logOffMark` (đọc trong `logTask` khi RESF = 0x01, mà lần cấp nguồn đầu thường có cờ LVD) và `disMark` / `disRsCnt` (đọc trong `R_MAIN_UserInit` sau reset WDT / lệnh lạ / parity).
+- **Mức nguy hiểm:** ra hiện trường thì sau một lần mất nguồn hoàn toàn (bình tháo ra, cầu chì đứt, bình cạn) **máy có thể bấm không lên khi mất lưới**, đúng lúc cần UPS. Lỗi parity còn là 1 trong các cờ "được tự chạy lại" của mục 18, nên có thể chồng lỗi.
+- **Sửa:** `logNoinitCheck()` (`r_log.c`) gọi đầu tiên trong `R_MAIN_UserInit`, trước mọi lần đọc: đặt `RPECTL = 0x80` (`RPERDIS = 1`: lỗi parity chỉ bật cờ `RPEF`, không reset), đọc thử cả 4 biến bằng con trỏ `volatile` (đọc đủ mọi byte), nếu `RPEF = 1` thì ghi lại mặc định (`logOffMark = 0`, `disMark = 0`, `disRsCnt = 0`, `disRsCntN = 0xFF`), rồi `RPECTL = 0x00` (bật lại reset parity cho phần RAM còn lại). Ghi xong thì parity đúng, các lần đọc sau an toàn. Kiểm magic / cặp đảo bit cũ vẫn giữ để bắt RAM rác có parity tình cờ đúng.
+- **Thử trên bo (2026-12-16, bản test `T_rac`: còi kêu dài 0,4 s khi `RPEF` bật, và mỗi lần khởi động cố tình ghi rác giá trị: `disMark = DIS_MARK_MAGIC`, `disRsCnt = 0x37` / `disRsCntN = 0x00`, `logOffMark = LOG_OFF_MAGIC`):**
+  - Lần bật đầu sau khi bo mất nguồn lâu: kêu dài (RAM rác parity thật), máy lên bình thường. Đạt.
+  - Tắt máy bằng nút rồi bật lại, hay nạp lại firmware: **không** có RAM rác. VDD để thả nổi khi tắt, SRAM giữ dữ liệu ở áp rất thấp (dưới ngưỡng POR) trong thời gian dài. Muốn có RAM rác phải xả hẳn 5V.
+  - Chập 5V xuống GND khi máy đang chạy (bất đắc dĩ, có rủi ro cho ổn áp / tầng công suất): lần nào cũng kêu dài và máy vẫn chạy. Đạt.
+  - Rác giá trị có parity đúng (mọi lần bật của bản test): máy lên, chạy bình thường, không treo. Đạt.
+- **Bài học:**
+  - **Trên RL78 (có parity RAM), không bao giờ đọc một biến chưa ghi**, kể cả để "kiểm xem có phải rác không". Biến ở section không khởi tạo phải được kiểm một lần lúc khởi động với `RPERDIS = 1` rồi xem `RPEF`.
+  - Test tính năng dùng RAM giữ qua reset phải có bước **tắt nguồn hẳn**: rút E2 Lite, rút USB-TTL, tháo bình vài giây, rồi mới bấm nút.
+  - Reset lặp không rõ lý do: đọc RESF đầu tiên (đẩy ra TOOL0), đừng đoán theo hiện tượng LED. Mất cả buổi thử bản A/B/C/D theo phỏng đoán trước khi đọc RESF.
+
+## 22. Giảm ROM để bản D vừa 16 KB (2026-12-16, nhánh `fix/thieu-rom-ban-d` → `fix/khung-uart-fct` → `fix/den-ban-d`)
+
+- **Bối cảnh:** sau tính năng báo AQ yếu, D1000 / D2000 tràn ROM (~534 / 454 B), P1000 chỉ còn 75 B.
+- **Đã làm (ROM trống bản phát hành, P1000 / D1000):** gốc 75 / tràn → hiện tại 1332 / 877 B.
+  - Bỏ `-far_rom` trong `.cproject` (đặt từ 2022, không cần cho chip 16 KB): khoảng 1 KB, lợi lớn nhất.
+  - Gọn `r_log.c`: bỏ chuyển đổi bộ đếm 32 B (chưa bản phát hành nào có), gộp hàm trùng, bỏ phép `%`; bỏ bitmap byte đã ghi, đọc thẳng data flash (`img` khác `0xFF` mà flash còn `0xFF` = cần ghi). Định dạng và thứ tự ghi giữ nguyên: 19 ảnh flash mô phỏng giống hệt từng byte.
+  - Bỏ hàm / biến không ai dùng (~120 B), viết gọn đèn bản D (151 B, chạy song song bản cũ trên PC 3 triệu lần gọi, `D0`–`D2` giống hệt).
+- **Không làm:** ghi bản ghi log một lần (mất mốc cuối phiên chết / ngắn mạch khi máy chết), bỏ dữ liệu log (bước 2), tối ưu linker `-optimize=branch,symbol_delete` (~208 B, đổi mã máy toàn chương trình). Để dành khi cần thêm chỗ.
+- **Phát hiện phụ:**
+  - **Khung UART0 500 ms là giao diện máy test FCT**: `ab79de9` đã tắt nhầm để lấy ROM (và `LOG_DUMP_P40` bỏ `R_UART0_Send`) → bản mới làm FCT không đọc được. Đã khôi phục nguyên dạng V9.2.1 (13 byte, không checksum), đọc trên bo đúng, chu kỳ ~500 ms.
+  - **Bản D: `warnTask` ghi `LED_RED = 1` mà `LED_RED` là chân `D0` của mạch quét đèn D** → khi báo AQ yếu sáng sai đèn. Lỗi nằm im vì bản D tràn ROM nên chưa từng build. Sửa: bản D đặt cờ `ledWarnD`, `ledDmoi` bật đèn đỏ trong vòng quét.
+- **Thử trên bo P1000:** log cũ đọc đúng, phiên xả có motor, quá tải, ngắn mạch đầu ra (phát hiện 1 mẫu ~150 µs, retry 3 lần rồi chốt `0x04`), máy chết giữa phiên giữ mốc cuối, xoá log bằng nút, khung FCT. Đạt. **Chưa thử: bo D, máy FCT thật.**
+- **Bài học:**
+  - Trước khi bỏ một chức năng để lấy ROM, hỏi chức năng đó có ai bên ngoài dùng không (máy test, phần mềm). Khung UART "để theo dõi" hoá ra là giao diện FCT.
+  - Option biên dịch cũ (`-far_rom`) có thể tốn cả KB: đo trước khi sửa code.
+  - Mỗi biến thể build (P/D, 1000/2000) phải build được ở mọi commit; biến thể không build được thì lỗi của nó nằm im (đèn D).
+  - Chân dùng chung (đèn thường / mạch quét D) phải được ghi qua một chỗ duy nhất.

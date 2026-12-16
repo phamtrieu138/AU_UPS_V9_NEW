@@ -62,7 +62,6 @@ Global variables and functions
 ***********************************************************************************************************************/
 /* Start user code for global. Do not edit comment generated here */
 //uint16_t uartCnt = 0;
-//extern uint8_t dataOut[16];
 //variants of ADC
 extern uint8_t doneCalcuRMS;
 extern uint16_t currIdleWin;
@@ -937,6 +936,7 @@ void main(void)
 void R_MAIN_UserInit(void)
 {
     /* Start user code. Do not edit comment generated here */
+	logNoinitCheck();	//PHAI dau tien: RAM khong khoi tao rac sau POR, doc la reset parity (kinh_nghiem muc 21)
 	//reset luc dang xa: giu nguon MCU ngay (truoc moi viec khac), main vao thang SYS_DIS.
 	//Chi khi reset do WDT / lenh la / parity RAM / truy cap trai phep (RESF_RESUME_BITS) va KHONG co LVD:
 	//POR (RESF = 0, RAM rac) va LVD (nguon dang sut / dang tat / bi cap nguoc nua voi) -> khoi dong binh thuong
@@ -1056,6 +1056,9 @@ static void __near warnTask(void) {
 	uint8_t f = logWarn();
 	uint16_t n;
 	buzzWarn = 0;
+#if D_TYPE != 0
+	ledWarnD = 0;
+#endif
 	if ((f == 0) || (currIdleWin >= RELAY_IDLE_WIN_DIS)
 			|| !(((sysCom.state == SYS_CHARGE) && sysDis.relayFlag)
 					|| (((sysCom.state == SYS_DIS) || (sysCom.state == SYS_AUTO_DIS)) && sysDis.PWMflag))) {
@@ -1065,7 +1068,11 @@ static void __near warnTask(void) {
 	n = (f & LOG_F_INV) ? (3 * 2 * WARN_BEEP_MS) : (2 * 2 * WARN_BEEP_MS);
 	if ((ph < n) && ((ph % (2 * WARN_BEEP_MS)) < WARN_BEEP_MS)) {
 		buzzWarn = 1;
+#if D_TYPE != 0
+		ledWarnD = 1;		//ban D: LED_RED = chan D0 cua mach quet den, ghi thang lam sang sai den -> bat den do qua ledDmoi
+#else
 		LED_RED = 1;
+#endif
 	}
 	if (++ph >= n + WARN_GAP_MS)
 		ph = 0;
@@ -1277,29 +1284,16 @@ uint16_t vFloatSet(void) {
 		return VFLOAT_25C;
 	return tempCompVol(VFLOAT_25C, TCOMP_FLOAT_X10);
 }
-#if D_TYPE != 0	//muc AQ cho LED ban D
+#if D_TYPE != 0	//muc AQ cho LED ban D: muc s (1..5) ha xuong khi Vbat < nguong (5 dung nguong cua 4)
+static const uint16_t socDownV[5] = { 0, 2000, 2150, 2200, 2300 };
 void disSOCCalcu(unsigned char *state) {
-	unsigned char *socState;
-	socState = state;
-	switch (*socState) {
-	case 1:
-		if (Vbat_data.RMS < 2000)
-			(*socState = 0);
-		break;
-	case 2:
-		if (Vbat_data.RMS < 2150)
-			(*socState) = 1;
-		break;
-	case 3:
-		if (Vbat_data.RMS < 2200)
-			(*socState) = 2;
-		break;
-	case 4:
-	case 5:
-		if (Vbat_data.RMS < 2300)
-			(*socState) = 3;
-		break;
-	}
+	uint8_t s = *state;
+	if ((s == 0) || (s > 5))
+		return;
+	if (s == 5)
+		s = 4;
+	if (Vbat_data.RMS < socDownV[s])
+		*state = (unsigned char) (s - 1);
 }
 #endif
 #if defined(UART_MONITOR) || defined(CURR_DIAG) || defined(UART_FAST_VBAT) || defined(TEST_RELAY) || defined(UART_OVL)
@@ -1554,6 +1548,34 @@ void uartSendData(void) {
 			sum += dataUartOut[i];
 		dataUartOut[1 + 2 * UART_CH] = sum;
 		R_UART0_Send(dataUartOut, 2 + 2 * UART_CH);
+	}
+#endif
+#ifndef UART_FRAME
+	//KHUNG TEST FCT (giu NGUYEN nhu V9.2.1, may test FCT o xuong doc): cu 500 vong main gui 13 byte
+	//0xAA, FIRMWARE_VER, Vbat.RMS, HV.RMS, out_curr.RMS, errCode, timeOfChargeState (16 bit, byte thap truoc), khong checksum.
+	//KHONG bo / doi khung nay de tiet kiem ROM (ab79de9 da tat nham -> FCT khong doc duoc)
+	{
+	static uint16_t demUart = 0;
+	uint16_t firmware = FIRMWARE_VER;
+	if (demUart < 500)
+		demUart++;
+	else if (!logDumping()) {		//dump log qua UART0 (khong LOG_DUMP_P40): cho dump xong
+		demUart = 0;
+		dataUartOut[0] = 0xAA;
+		dataUartOut[1] = (uint8_t) (firmware);
+		dataUartOut[2] = (uint8_t) (firmware >> 8);
+		dataUartOut[3] = (uint8_t) (Vbat_data.RMS);
+		dataUartOut[4] = (uint8_t) (Vbat_data.RMS >> 8);
+		dataUartOut[5] = (uint8_t) (HV_data.RMS);
+		dataUartOut[6] = (uint8_t) (HV_data.RMS >> 8);
+		dataUartOut[7] = (uint8_t) (out_curr_data.RMS);
+		dataUartOut[8] = (uint8_t) (out_curr_data.RMS >> 8);
+		dataUartOut[9] = (uint8_t) (sysDis.errCode);
+		dataUartOut[10] = (uint8_t) (sysDis.errCode >> 8);
+		dataUartOut[11] = (uint8_t) (timeOfChargeState);
+		dataUartOut[12] = (uint8_t) (timeOfChargeState >> 8);
+		R_UART0_Send(dataUartOut, 13);
+	}
 	}
 #endif
 }

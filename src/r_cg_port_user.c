@@ -46,7 +46,6 @@ Pragma directive
 Global variables and functions
 ***********************************************************************************************************************/
 /* Start user code for global. Do not edit comment generated here */
-unsigned char led[6] = {0};
 /* End user code. Do not edit comment generated here */
 
 /* Start user code for adding. Do not edit comment generated here */
@@ -272,137 +271,75 @@ void ledUpdate(led_t state, uint8_t errCode) {
 	}
 }
 #if D_TYPE != 0	/* ban D (bao muc AQ bang LED D): D_TYPE = 0 thi khong build, tiet kiem ROM */
+static uint8_t ledM;	/* 6 den D: bit 0..3 vach muc AQ (led[0..3] cu), bit 4 xanh, bit 5 do */
+uint8_t ledWarnD;	/* warnTask (r_main.c): bat den do qua vong quet (LED_RED la chan D0, khong ghi thang) */
+static uint8_t barM(uint8_t n) {	/* n vach thap sang (n >= 4: ca 4) */
+	return (n >= 4) ? 0x0F : (uint8_t) ((1u << n) - 1u);
+}
 void LED_D_UPDATE(unsigned char stateOfCharge, led_t ledState1) {
-    unsigned char i = 0;
-    static unsigned char j = 0;
-    static unsigned int ledCnt = 0;
-    static led_t LED_OLD;
-    switch (ledState1) {
-        case LED_DIS:
-            for (i = 0; i <= 3; i++) {
-                if (i < stateOfCharge) led[i] = 1;
-                else led[i] = 0;
-            }
-            led[4] = 1;
-            led[5] = 1;
-            break;
-        case LED_AUTO_DIS:
-            for (i = 0; i <= 3; i++) {
-                if (i < stateOfCharge) led[i] = 1;
-                else led[i] = 0;
-            }
-            led[5] = 0;
-            if (ledCnt < 200) ledCnt++;
-            else {
-                ledCnt = 0;
-                if (led[4] == 1) led[4] = 0;
-                else led[4] = 1;
-            }
-            break;
-        case LED_ERRSTATE:
-            led[0] = 0;
-            led[1] = 0;
-            led[2] = 0;
-            led[3] = 0;
-            led[4] = 0;
-            led[5] = 1;
-            break;
-        case LED_FULLCHARGE:
-            led[0] = 1;
-            led[1] = 1;
-            led[2] = 1;
-            led[3] = 1;
-            led[4] = 1;
-            led[5] = 0;
-            break;
-        case LED_CHARGE:
-            if (ledCnt < 400) ledCnt++;
-            else {
-                ledCnt = 0;
-                if (stateOfCharge <= 4) {
-                    if (j < stateOfCharge) j++;
-                    else j = 0;
-                } else {
-                    j = 4;
-                }
-                i = 0;
-                while (i <= 3) {
-                    if (i < j) led[i] = 1;
-                    else led[i] = 0;
-                    i++;
-                }
-            }
-            led[4] = 1;
-            led[5] = 0;
-            break;
-        case LED_CHARGE_ERR:
-            led[0] = 0;
-            led[1] = 0;
-            led[2] = 0;
-            led[3] = 0;
-            led[4] = 0;
-            if (ledCnt < 200) ledCnt++;
-            else {
-                ledCnt = 0;
-                if (led[5] == 1) led[5] = 0;
-                else led[5] = 1;
-            }
-        	break;
-        case LED_OFF:
-            led[0] = 0;
-            led[1] = 0;
-            led[2] = 0;
-            led[3] = 0;
-            led[4] = 0;
-            led[5] = 0;
-            break;
-    }
-    ledDmoi();
-    if (ledState1 != LED_OLD) {
-        ledCnt = 0;
-        LED_OLD = ledState1;
-    }
-}void ledDmoi(void) {
-    unsigned char data = 0;
-    static unsigned char demled = 0;
-    switch (demled) {
-        case 0: //led4
-            if (led[3] == 1) data = demled;
-            else data = 6;
-            demled++;
-            break;
-        case 1://led3
-            if (led[2] == 1) data = demled;
-            else data = 6;
-            demled++;
-            break;
-        case 2://led2
-            if (led[1] == 1) data = demled;
-            else data = 6;
-            demled++;
-            break;
-        case 3://led1
-            if (led[0] == 1) data = demled;
-            else data = 6;
-            demled++;
-            break;
-        case 4://ledxanh
-            if (led[demled] == 1) data = demled;
-            else data = 6;
-            demled++;
-            break;
-        case 5://leddo
-            if (led[demled] == 1) data = demled;
-            else data = 6;
-            demled = 0;
-            break;
-    }
-    if (data & 0x01) D0 = 1;
-    else D0 = 0;
-    if (data & 0x02) D1 = 1;
-    else D1 = 0;
-    if (data & 0x04) D2 = 1;
-    else D2 = 0;
+	static unsigned char j = 0;
+	static unsigned int ledCnt = 0;
+	static led_t LED_OLD;
+	uint8_t tick = 0;
+	if ((ledState1 == LED_AUTO_DIS) || (ledState1 == LED_CHARGE) || (ledState1 == LED_CHARGE_ERR)) {
+		if (ledCnt < ((ledState1 == LED_CHARGE) ? 400u : 200u))
+			ledCnt++;
+		else {
+			ledCnt = 0;
+			tick = 1;
+		}
+	}
+	switch (ledState1) {
+	case LED_DIS:
+		ledM = (uint8_t) (barM(stateOfCharge) | 0x30);
+		break;
+	case LED_AUTO_DIS:		/* xanh nhay, do tat */
+		ledM = (uint8_t) ((ledM & 0x10) | barM(stateOfCharge));
+		if (tick)
+			ledM ^= 0x10;
+		break;
+	case LED_ERRSTATE:
+		ledM = 0x20;
+		break;
+	case LED_FULLCHARGE:
+		ledM = 0x1F;
+		break;
+	case LED_CHARGE:		/* vach chay len toi muc AQ */
+		if (tick) {
+			if (stateOfCharge <= 4)
+				j = (j < stateOfCharge) ? (unsigned char) (j + 1) : 0;
+			else
+				j = 4;
+			ledM = barM(j);
+		}
+		ledM = (uint8_t) ((ledM & 0x0F) | 0x10);
+		break;
+	case LED_CHARGE_ERR:	/* do nhay */
+		ledM &= 0x20;
+		if (tick)
+			ledM ^= 0x20;
+		break;
+	case LED_OFF:
+		ledM = 0;
+		break;
+	default:
+		break;
+	}
+	ledDmoi();
+	if (ledState1 != LED_OLD) {
+		ledCnt = 0;
+		LED_OLD = ledState1;
+	}
+}
+void ledDmoi(void) {	/* quet: moi lan 1 den, ma 0..5 ra D2..D0 (6 = tat). Thu tu den 3, 2, 1, 0, xanh, do */
+	static unsigned char demled = 0;
+	uint8_t b = (demled < 4) ? (uint8_t) (3 - demled) : demled;
+	uint8_t data = ((ledM | (ledWarnD ? 0x20 : 0)) & (uint8_t) (1u << b)) ? demled : 6;
+	if (++demled > 5)
+		demled = 0;
+	D0 = data & 1;
+	D1 = (data >> 1) & 1;
+	D2 = (data >> 2) & 1;
 }
 #endif
 void PPcontrol(boolean flag) {

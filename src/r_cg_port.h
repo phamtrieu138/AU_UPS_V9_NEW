@@ -225,6 +225,7 @@ void clearTestCheck(void);
 void setPowerMCU_ON(void);
 void clearPowerMCU_ON(void);
 void ledDmoi(void);
+extern uint8_t ledWarnD;	/* ban D: den do bao AQ yeu / inverter (warnTask) */
 uint8_t pushButtonCheck(uint8_t *data);
 uint8_t lineInCheck(uint8_t * data);
 /* End user code. Do not edit comment generated here */
