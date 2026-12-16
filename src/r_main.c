@@ -1056,6 +1056,9 @@ static void __near warnTask(void) {
 	uint8_t f = logWarn();
 	uint16_t n;
 	buzzWarn = 0;
+#if D_TYPE != 0
+	ledWarnD = 0;
+#endif
 	if ((f == 0) || (currIdleWin >= RELAY_IDLE_WIN_DIS)
 			|| !(((sysCom.state == SYS_CHARGE) && sysDis.relayFlag)
 					|| (((sysCom.state == SYS_DIS) || (sysCom.state == SYS_AUTO_DIS)) && sysDis.PWMflag))) {
@@ -1065,7 +1068,11 @@ static void __near warnTask(void) {
 	n = (f & LOG_F_INV) ? (3 * 2 * WARN_BEEP_MS) : (2 * 2 * WARN_BEEP_MS);
 	if ((ph < n) && ((ph % (2 * WARN_BEEP_MS)) < WARN_BEEP_MS)) {
 		buzzWarn = 1;
+#if D_TYPE != 0
+		ledWarnD = 1;		//ban D: LED_RED = chan D0 cua mach quet den, ghi thang lam sang sai den -> bat den do qua ledDmoi
+#else
 		LED_RED = 1;
+#endif
 	}
 	if (++ph >= n + WARN_GAP_MS)
 		ph = 0;

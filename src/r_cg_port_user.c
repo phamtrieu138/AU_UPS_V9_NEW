@@ -272,6 +272,7 @@ void ledUpdate(led_t state, uint8_t errCode) {
 }
 #if D_TYPE != 0	/* ban D (bao muc AQ bang LED D): D_TYPE = 0 thi khong build, tiet kiem ROM */
 static uint8_t ledM;	/* 6 den D: bit 0..3 vach muc AQ (led[0..3] cu), bit 4 xanh, bit 5 do */
+uint8_t ledWarnD;	/* warnTask (r_main.c): bat den do qua vong quet (LED_RED la chan D0, khong ghi thang) */
 static uint8_t barM(uint8_t n) {	/* n vach thap sang (n >= 4: ca 4) */
 	return (n >= 4) ? 0x0F : (uint8_t) ((1u << n) - 1u);
 }
@@ -333,7 +334,7 @@ void LED_D_UPDATE(unsigned char stateOfCharge, led_t ledState1) {
 void ledDmoi(void) {	/* quet: moi lan 1 den, ma 0..5 ra D2..D0 (6 = tat). Thu tu den 3, 2, 1, 0, xanh, do */
 	static unsigned char demled = 0;
 	uint8_t b = (demled < 4) ? (uint8_t) (3 - demled) : demled;
-	uint8_t data = (ledM & (uint8_t) (1u << b)) ? demled : 6;
+	uint8_t data = ((ledM | (ledWarnD ? 0x20 : 0)) & (uint8_t) (1u << b)) ? demled : 6;
 	if (++demled > 5)
 		demled = 0;
 	D0 = data & 1;
