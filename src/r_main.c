@@ -1277,29 +1277,16 @@ uint16_t vFloatSet(void) {
 		return VFLOAT_25C;
 	return tempCompVol(VFLOAT_25C, TCOMP_FLOAT_X10);
 }
-#if D_TYPE != 0	//muc AQ cho LED ban D
+#if D_TYPE != 0	//muc AQ cho LED ban D: muc s (1..5) ha xuong khi Vbat < nguong (5 dung nguong cua 4)
+static const uint16_t socDownV[5] = { 0, 2000, 2150, 2200, 2300 };
 void disSOCCalcu(unsigned char *state) {
-	unsigned char *socState;
-	socState = state;
-	switch (*socState) {
-	case 1:
-		if (Vbat_data.RMS < 2000)
-			(*socState = 0);
-		break;
-	case 2:
-		if (Vbat_data.RMS < 2150)
-			(*socState) = 1;
-		break;
-	case 3:
-		if (Vbat_data.RMS < 2200)
-			(*socState) = 2;
-		break;
-	case 4:
-	case 5:
-		if (Vbat_data.RMS < 2300)
-			(*socState) = 3;
-		break;
-	}
+	uint8_t s = *state;
+	if ((s == 0) || (s > 5))
+		return;
+	if (s == 5)
+		s = 4;
+	if (Vbat_data.RMS < socDownV[s])
+		*state = (unsigned char) (s - 1);
 }
 #endif
 #if defined(UART_MONITOR) || defined(CURR_DIAG) || defined(UART_FAST_VBAT) || defined(TEST_RELAY) || defined(UART_OVL)
