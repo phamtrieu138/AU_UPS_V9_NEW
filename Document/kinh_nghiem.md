@@ -652,6 +652,11 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - Cùng loại lỗi: `logOffMark` (đọc trong `logTask` khi RESF = 0x01, mà lần cấp nguồn đầu thường có cờ LVD) và `disMark` / `disRsCnt` (đọc trong `R_MAIN_UserInit` sau reset WDT / lệnh lạ / parity).
 - **Mức nguy hiểm:** ra hiện trường thì sau một lần mất nguồn hoàn toàn (bình tháo ra, cầu chì đứt, bình cạn) **máy có thể bấm không lên khi mất lưới**, đúng lúc cần UPS. Lỗi parity còn là 1 trong các cờ "được tự chạy lại" của mục 18, nên có thể chồng lỗi.
 - **Sửa:** `logNoinitCheck()` (`r_log.c`) gọi đầu tiên trong `R_MAIN_UserInit`, trước mọi lần đọc: đặt `RPECTL = 0x80` (`RPERDIS = 1`: lỗi parity chỉ bật cờ `RPEF`, không reset), đọc thử cả 4 biến bằng con trỏ `volatile` (đọc đủ mọi byte), nếu `RPEF = 1` thì ghi lại mặc định (`logOffMark = 0`, `disMark = 0`, `disRsCnt = 0`, `disRsCntN = 0xFF`), rồi `RPECTL = 0x00` (bật lại reset parity cho phần RAM còn lại). Ghi xong thì parity đúng, các lần đọc sau an toàn. Kiểm magic / cặp đảo bit cũ vẫn giữ để bắt RAM rác có parity tình cờ đúng.
+- **Thử trên bo (2026-12-16, bản test `T_rac`: còi kêu dài 0,4 s khi `RPEF` bật, và mỗi lần khởi động cố tình ghi rác giá trị: `disMark = DIS_MARK_MAGIC`, `disRsCnt = 0x37` / `disRsCntN = 0x00`, `logOffMark = LOG_OFF_MAGIC`):**
+  - Lần bật đầu sau khi bo mất nguồn lâu: kêu dài (RAM rác parity thật), máy lên bình thường. Đạt.
+  - Tắt máy bằng nút rồi bật lại, hay nạp lại firmware: **không** có RAM rác. VDD để thả nổi khi tắt, SRAM giữ dữ liệu ở áp rất thấp (dưới ngưỡng POR) trong thời gian dài. Muốn có RAM rác phải xả hẳn 5V.
+  - Chập 5V xuống GND khi máy đang chạy (bất đắc dĩ, có rủi ro cho ổn áp / tầng công suất): lần nào cũng kêu dài và máy vẫn chạy. Đạt.
+  - Rác giá trị có parity đúng (mọi lần bật của bản test): máy lên, chạy bình thường, không treo. Đạt.
 - **Bài học:**
   - **Trên RL78 (có parity RAM), không bao giờ đọc một biến chưa ghi**, kể cả để "kiểm xem có phải rác không". Biến ở section không khởi tạo phải được kiểm một lần lúc khởi động với `RPERDIS = 1` rồi xem `RPEF`.
   - Test tính năng dùng RAM giữ qua reset phải có bước **tắt nguồn hẳn**: rút E2 Lite, rút USB-TTL, tháo bình vài giây, rồi mới bấm nút.
