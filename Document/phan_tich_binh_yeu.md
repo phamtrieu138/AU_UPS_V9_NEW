@@ -1,6 +1,6 @@
 # Phân tích: phát hiện bình yếu, tự kiểm PP / cầu H, báo cho khách (UPS V9 C750)
 
-Ngày: 2026-12-08 (cập nhật 2026-12-09: kết quả thử 3 cặp AQ, kết luận). Trạng thái: **dừng tính năng báo bình yếu; chỉ ghi thêm số liệu vào log flash (mục 11)**.
+Ngày: 2026-12-08 (cập nhật 2026-12-09: kết quả thử 3 cặp AQ, kết luận; 2026-12-10: làm báo AQ yếu / inverter hỏng). Trạng thái: **2026-12-10 anh quyết làm báo, ưu tiên "đã báo là đúng", chấp nhận bỏ sót. AQ yếu báo theo dung lượng ở dòng motor ("cắt `0x03` sớm"), không theo R\* (mục 12). Chưa kiểm trên bo.**
 
 **Kết luận (2026-12-09):** đo được R\* với độ lặp tốt, nhưng mới thử 3 cặp AQ (2 kiểu hỏng), 1 mạch, 1 cửa mà đã cần 2–3 chỉ số chưa kiểm, phụ thuộc khách có dùng cửa đúng lúc. Thực tế (nhiều mạch, cửa, hãng bình, nhiệt độ) khác xa hơn, nên **độ tin cậy không đủ để báo cho khách**. Không làm báo / cờ / bíp trong bản này. Chỉ ghi số thô vào bản ghi phiên xả của log flash để thu dữ liệu hiện trường (mục 11). Phần cứng bản sau: đề xuất tải giả có khóa (mục 10).
 
@@ -368,13 +368,148 @@ Log `tools/logs/relay_20261209_150854.csv`. Lúc bắt đầu log máy đang n�
 | Byte | Trường | Ghi khi nào | Phục vụ |
 |---|---|---|---|
 | 43–44 | Ah đã xả: Σ dòng AC × thời gian, đơn vị A·s AC (PC nhân K) | Cộng mỗi cửa sổ 20 ms trên bình, ghi khi đóng phiên | 2, 3, 5 |
-| 45 | Số lần motor chạy (dòng vượt 1,5 A) | Mỗi lần chạy | Biết phiên có dùng cửa |
+| 45 | Số lần tải chạy (dòng ≥ 0,5 A liên tục ≥ 0,9 s) | Mỗi lần chạy | Biết phiên có dùng cửa |
 | 46 | Vbat cuối phiên (mã 1 byte `logVbCode`) | Khi đóng phiên | 2 |
-| 47–51 | Lần chạy đầu sau ≥ 2 phút trên bình: Vtruoc, Vtai (mã 1 byte), Iac (0,02 A), nghỉ trước đó (s, tối đa 254), phút trong phiên | Lần chạy đầu thỏa điều kiện | 1 |
+| 47–51 | Lần chạy đầu sau ≥ 2 phút trên bình: Vtruoc, Vtai (mã 1 byte), Iac (0,02 A), nghỉ trước đó (đơn vị 256 cửa sổ = 5,12 s, tối đa khoảng 22 phút), phút trong phiên | Lần chạy đầu thỏa điều kiện | 1 |
 | 52–58 | Lần chạy cuối: 5 byte như trên + Ah lúc đó (2 byte) | Ghi đè mỗi lần chạy | 3, 4, 5 |
 | 59–61 | Dự phòng | | |
 
 - Vtruoc = `Vbat_data.RMS` (đã lọc) lúc dòng vượt 0,5 A. Vtai, Iac = giá trị lúc 1,5 s sau khi bắt đầu chạy. Lần chạy ngắn hơn 1,5 s thì không ghi.
 - R\*, điều kiện hợp lệ (nghỉ ≥ 60 s, ≥ 2 phút trên bình) đều tính trên PC (`ups_log.py`).
 - Giới hạn: vòng 48 bản ghi dùng chung nên chỉ giữ các phiên gần nhất. K và hệ số CT khác nhau giữa các máy nên chỉ so trên cùng một máy.
+- Đếm theo cửa sổ RMS 20 ms (`logCycIdx`), không theo vòng main. "Phút trong phiên" lấy theo `bootMin` có sẵn (đếm vòng main) nên có thể lệch so với phút thật.
+- ROM: phần ghi tốn khoảng 370 byte (-Olite). Để vừa, bỏ build `LED_D_UPDATE` / `ledDmoi` khi `D_TYPE` = 0 (khoảng 456 byte, cách gỡ đã nêu ở mục 7). Bản thường còn trống khoảng 385 byte, bản `TEST_RELAY` khoảng 178 byte.
 - Kiểm chứng: build `TEST_RELAY`, chạy motor vài lần và một lần cắt, so các trường dump `F1` với số tính từ `relay_watch` cùng lần chạy.
+
+## 12. Báo AQ yếu và inverter hỏng (làm 2026-12-10, nhánh `feature/bao-binh-yeu`)
+
+**Anh quyết (2026-12-10):**
+- Làm cả hai báo. AQ yếu: được phép bỏ sót, nhưng **đã báo thì phải đúng**.
+- Báo bằng đèn đỏ + còi khi cửa chạy, cả lúc mất điện lẫn có điện.
+- Không đo, không đổi cờ khi ở chế độ test (`EE` / P1.0).
+- ROM: bỏ code test không cần thiết.
+
+### 12.1. Vì sao bỏ báo theo R\*
+
+Bản đầu của nhánh này báo theo R\* (trung vị 3 lần ≥ 2 × gốc). Bỏ vì 3 lý do:
+- **R\* phụ thuộc tải.** Cùng cặp 3: đèn 100 W cho R\* khoảng 2,0 lần motor, đèn 300 W khoảng 1,5 lần. Nguyên nhân:
+  - áp sụt của ắc quy không tỷ lệ thuận với dòng;
+  - firmware đo dòng AC, không đo dòng DC; PF và hiệu suất mỗi loại tải khác nhau;
+  - tải nhỏ thì ΔV chỉ còn vài bước ADC.
+- **Số gốc dễ lấy sai.** Lần đo đầu mà là tải khác (khách thử, nhà máy thử) thì số gốc sai mãi.
+- **Không bắt được cặp 3.**
+
+R\* vẫn được ghi vào log (Vtruoc, Vtai, Iac của lần chạy đầu / cuối, mục 11) để phân tích trên PC.
+
+### 12.2. AQ yếu: dung lượng ở dòng motor ("cắt `0x03` sớm")
+
+**Nguyên lý:** bình tốt phải cho ra nhiều điện mới cạn, bình yếu dùng một chút đã cạn. Máy đếm lượng điện đã dùng trong phiên xả (A·s AC, có sẵn cho log, mục 11). Khi bị bảo vệ AQ yếu cắt, máy xem đã dùng bao nhiêu.
+
+- **Bật cờ AQ yếu** (`battCut` trong `r_log.c`) khi bị cắt, gồm:
+  - mất điện: `0x03`, Vbat < `vbatMIN` liên tục 1 s;
+  - tự xả: `LOG_AD_VMIN`, `longRMS` < 23,0 V.
+
+  Và thỏa hết các điều kiện sau:
+
+| Điều kiện | Chặn cái gì |
+|---|---|
+| Phiên bắt đầu khi `chargeState` = 2 (float, hoặc tự xả) | Bình chưa đầy thì cạn sớm là bình thường |
+| Mới dùng < `BATT_WEAK_AS` = 568 A·s AC (1,5 Ah DC với K = 9,5) | Bình tốt mất điện lâu nên cạn |
+| Dòng lúc cắt ≤ 120 % `OUTPUT_DIS_OVERLOAD2` (4,47 A) | Cửa kẹt, motor bị ghì: dòng vọt làm áp sụt. Dòng ≥ 140 % bị cắt quá tải `0x01` trong 0,5 s, trước `0x03` (1 s) |
+| Log đang bật (không ở chế độ test) | |
+
+- **Đạt, xóa cờ:** một phiên dùng ≥ 568 A·s mà chưa bị cắt, và có ít nhất 1 lần tải chạy (Iac ≥ 0,5 A liên tục ≥ 0,9 s; trước 2026-12-10 code để nhầm 1,5 A).
+  - Không cần bình đầy lúc bắt đầu phiên.
+  - Phải có motor chạy, vì kiểu cặp 3 chỉ hỏng ở dòng lớn; không có điều kiện này thì cờ sẽ bật / tắt liên tục.
+  - Đây là cách xóa cờ sau khi thay bình. Lệnh xóa log (`F2`) cũng xóa cờ.
+- **C750 = 0 (C1200):** `BATT_WEAK_AS` = 0, chỉ ghi log, không bật cờ, vì chưa có số liệu bình.
+- **Ngưỡng 1,5 Ah** (anh chọn), dựa trên số đo ở dòng motor:
+
+| Cặp | Dùng bao nhiêu thì bị cắt | So với bình mới |
+|---|---|---|
+| 4 (mới, thử 2026-12-10, `tools/logs/relay_20261210_082706.csv`) | khoảng 5,1 Ah (1945 A·s AC, 25 lần chạy, 126 phút) | 100 % |
+| 1 (tốt) | ≥ 3,35 Ah, chưa bị cắt. Ở 3,35 Ah áp nghỉ bằng cặp 4 (24,54 / 24,57 V), nên nhiều khả năng cũng khoảng 5 Ah | ≥ 65 % |
+| 3 | 0,77 Ah (phiên, có cả tải đèn); 0,59 Ah phần motor | khoảng 12–15 % |
+| 2 | khoảng 0,07 Ah (lần chạy motor đầu tiên) | khoảng 0 % |
+
+- **Sai số đếm:** hệ số K là giả định, nên ±20 %. Ngưỡng 1,5 Ah thực tế khoảng 1,2–1,8 Ah, vẫn cách xa cả hai nhóm.
+- **Giới hạn:**
+  - Chỉ báo sau lần cạn đầu tiên (khách đã gặp 1 lần cửa không chạy hết). Mục đích là kịp thay bình trước lần mất điện sau.
+  - Tự xả chỉ có tải chờ khoảng 60 mA, nên gần như chỉ bắt được bình hỏng kiểu cặp 2.
+  - Muốn báo trước khi hỏng thì cần tải giả trên phần cứng bản sau (mục 10).
+
+### 12.3. Inverter hỏng
+
+- **PP chết:** sự kiện PP (`0x05` khi mất điện, `LOG_AD_PP` khi tự xả) và Vbat ≥ 20 V.
+- **Ngắn mạch, lúc mất điện** (`SYS_DIS`): chốt lỗi `0x04` (đã thử lại 2 lần, giữ cầu H tắt 5 ms) mà xung đầu xảy ra:
+  - < 500 ms sau khi bật PWM, hoặc
+  - **lúc relay đã nhả, PP bật mà PWM chưa bật** (cầu H tắt mà vẫn có dòng ra, tức cầu H đã chết).
+- **Ngắn mạch, lúc tự xả:**
+  - Nay cũng thử lại giống lúc mất điện (`shortRetryTask()` dùng chung, PP được giữ trong lúc thử lại), nhưng **chỉ 1 đợt**: hết lượt thì dừng tự xả và về nạp, không chạy lại sau 7 s.
+  - Nếu đợt chốt rơi vào 1 trong 2 trường hợp trên thì **chờ phân xử phía lưới**:
+    - relay hút lưới **10 s không lỗi**: cầu H hỏng, đặt cờ;
+    - phía lưới cũng lỗi (`SYS_CHARGE_ERR`): lỗi ở tải, không đặt cờ;
+    - mất lưới trong lúc chờ: bỏ.
+- **Không tính:** ngắn mạch khi relay còn hút lưới, ngắn mạch tự phục hồi, ngắn mạch bắt đầu sau 500 ms.
+- **Rủi ro còn lại:** dòng nạp tụ của tải làm cắt đủ 3 lần liên tiếp. Trường hợp đó UPS cũng không lên được.
+- **Xóa cờ:** PWM chạy liên tục 60 s không lỗi (không xét khi ở chế độ test).
+
+### 12.4. Báo cho khách (`warnTask` trong `r_main.c`)
+
+- **Khi nào báo:** khi có cờ và cửa đang chạy (dòng ≥ 0,5 A trong 1 s gần nhất), gồm:
+  - chạy bằng lưới (`SYS_CHARGE`, relay hút), hoặc
+  - chạy bằng inverter (`SYS_DIS` / `SYS_AUTO_DIS`, PWM bật).
+- **Kiểu báo:**
+  - 2 nhịp (AQ yếu) hoặc 3 nhịp (inverter hỏng; có cả hai cờ thì báo kiểu inverter);
+  - mỗi nhịp đèn đỏ sáng và còi kêu 150 ms, tắt 150 ms;
+  - nghỉ 10 s rồi lặp, cho tới khi cửa dừng được 1 s.
+- **Đèn xanh / vàng** vẫn theo trạng thái máy. Kiểu nháy đỏ kèm nghỉ 10 s không trùng với các kiểu báo lỗi (`LED_ERRSTATE` nháy 400 ms, `LED_CHARGE_ERR` nháy 200 ms liên tục).
+- Còi kêu sau tiếng bíp vào trạng thái (`BUZZ_DIS` / `BUZZ_CHARGE`).
+
+### 12.5. Lưu trữ
+
+- Bản ghi bộ đếm (block 3) tăng 32 → 64 B (16 bản). Byte 30 là cờ (`LOG_F_WEAK` 1, `LOG_F_INV` 2); byte 31–61 dự phòng.
+  - Khởi động lần đầu với FW mới: không có bản 64 B thì lấy 30 byte của bản 32 B mới nhất, rồi xóa block lúc nạp ổn định và ghi định dạng mới. Bộ đếm không mất.
+- Bản ghi phiên xả: byte 59 là cờ lúc đóng phiên, byte 60 là kết quả xét AQ (1 yếu, 2 bị cắt nhưng không kết luận, 3 đạt). `ups_log.py` in đủ.
+
+### 12.6. ROM
+
+- Bản phát hành còn trống: far 160 byte, near 11 byte.
+- Để vừa:
+  - khung UART 500 ms chỉ build khi bật `UART_MONITOR`;
+  - `disSOCCalcu` chỉ build khi `D_TYPE` ≠ 0;
+  - `cntFind`, `warnTask` đặt vào vùng near.
+- **Bản `TEST_RELAY` vẫn không vừa** (thiếu khoảng 290 byte).
+
+### 12.7. Kiểm chứng đã làm (trên PC, chưa trên bo)
+
+- **`tools/test_log/run_tests.sh`**, tất cả đạt cùng các kịch bản cũ:
+  - `bweak`: cắt sớm thì bật cờ;
+  - `bdeep`: đạt thì xóa cờ; cắt sau khi đã dùng đủ thì không bật; cờ còn sau khi khởi động lại;
+  - `bexcl`: bình chưa đầy / dòng lớn / chế độ test đều không bật;
+  - `bauto`: tự xả VMIN sớm thì bật cờ; dùng đủ mà không có motor thì không xóa cờ;
+  - `inv`: PP, ngắn mạch lúc vừa bật PWM, lúc PWM chưa bật, lúc relay hút;
+  - `invauto`: tự xả chốt ngắn mạch, rồi phía lưới lỗi / không lỗi;
+  - `migrate`: chuyển bộ đếm 32 → 64 B.
+- **Phát lại log bàn thử** qua `r_log.c` thật (`sim csv`, `FORCE_FLOAT=1`):
+
+| Cặp | Kết quả |
+|---|---|
+| 1 | không bị cắt, không bật cờ |
+| 2 | bật cờ lúc bị cắt 14:51:03 |
+| 3 | bật cờ lúc bị cắt 15:38:39 |
+| 4 | bị cắt sau 1945 A·s: "bị cắt nhưng không kết luận", không bật cờ |
+
+- **A·s firmware đếm khớp PC** (1945 / 1946 A·s, cặp 4, dump `tools/ups_log_20261210_103335.bin` #114). Phần đếm của log phiên xả đã kiểm trên bo.
+- **Phần chưa mô phỏng được** (nằm trong `r_main.c`): thử lại khi tự xả, đèn / còi. Phải thử trên bo.
+
+### 12.8. Còn phải làm
+
+1. **Thử trên bo, bản phát hành:**
+   - cặp yếu từ float, chạy motor tới khi bị cắt: bật cờ; sau đó đèn / còi báo khi cửa chạy, cả có lưới lẫn mất điện;
+   - thay cặp tốt, chạy ≥ 1,5 Ah: xóa cờ;
+   - cửa kẹt / ghì motor với cặp tốt: xem bị cắt `0x01` hay `0x03`;
+   - gỡ PP: bật cờ inverter;
+   - tự xả có ngắn mạch (nếu tạo được an toàn).
+2. Cho cặp 1 chạy tới khi bị cắt để có thêm một mốc dung lượng bình tốt.
+3. C750 = 0: thu số liệu bình rồi đặt `BATT_WEAK_AS`.

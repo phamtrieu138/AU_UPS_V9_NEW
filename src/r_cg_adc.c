@@ -90,19 +90,6 @@ void R_ADC_Start(void)
 }
 
 /***********************************************************************************************************************
-* Function Name: R_ADC_Stop
-* Description  : This function stops the AD converter.
-* Arguments    : None
-* Return Value : None
-***********************************************************************************************************************/
-void R_ADC_Stop(void)
-{
-    ADCS = 0U;  /* disable AD conversion */
-    ADMK = 1U;  /* disable INTAD interrupt */
-    ADIF = 0U;  /* clear INTAD interrupt flag */
-}
-
-/***********************************************************************************************************************
 * Function Name: R_ADC_Set_OperationOn
 * Description  : This function enables comparator operation.
 * Arguments    : None
@@ -111,29 +98,6 @@ void R_ADC_Stop(void)
 void R_ADC_Set_OperationOn(void)
 {
     ADCE = 1U;  /* enable AD comparator */
-}
-
-/***********************************************************************************************************************
-* Function Name: R_ADC_Set_OperationOff
-* Description  : This function stops comparator operation.
-* Arguments    : None
-* Return Value : None
-***********************************************************************************************************************/
-void R_ADC_Set_OperationOff(void)
-{
-    ADCE = 0U;  /* disable AD comparator */
-}
-
-/***********************************************************************************************************************
-* Function Name: R_ADC_Get_Result
-* Description  : This function returns the conversion result in the buffer.
-* Arguments    : buffer -
-*                    the address where to write the conversion result
-* Return Value : None
-***********************************************************************************************************************/
-void R_ADC_Get_Result(uint16_t * const buffer)
-{
-    *buffer = (uint16_t)(ADCR >> 6U);
 }
 
 /* Start user code for adding. Do not edit comment generated here */

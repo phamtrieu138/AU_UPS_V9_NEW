@@ -1,7 +1,8 @@
 /***********************************************************************************************************************
 * File Name    : r_log.h
 * Description  : Log loi vao data flash (4 KB). Xem Document/ke_hoach_log_flash.md
-*                Block 0-2: vong su kien 64 B/ban (48 ban). Block 3: bo dem tich luy 32 B/ban.
+*                Block 0-2: vong su kien 64 B/ban (48 ban). Block 3: bo dem tich luy 64 B/ban (16 ban;
+*                FW truoc 32 B/ban, logInit chuyen doi).
 ***********************************************************************************************************************/
 #ifndef R_LOG_H
 #define R_LOG_H
@@ -9,6 +10,11 @@
 #include "r_cg_macrodriver.h"
 
 //#define LOG_DISABLE				//ban build chi de test: khong ghi gi vao flash. BAN PHAT HANH PHAI TAT
+#define LOG_DUMP_P40				//dump log ra P40/TOOL0 (115200 8N1, chi TX) luc cap nguon (logDumpBoot) + khi co lenh F1; tat = dump qua UART0
+#ifdef LOG_DUMP_P40
+void __far logDumpBoot(void);
+#define LOG_CLR_BTN_S	6		//co luoi giu nut 5-6s: xoa log, coi tit 1 tieng (thay lenh xoa UART khi chi co TOOL0)
+#endif
 
 /* loai ban ghi (byte 0, ghi sau cung = commit) */
 #define LOG_T_SHORT		0x51
@@ -39,8 +45,10 @@
 #define LOG_POST_N		8
 #define LOG_CYC_N		16		//phai la 2^n
 
-/* ma Vbat 1 byte: (V - 1800) / 5, don vi 10mV -> 50mV/buoc, 18.00..30.75V */
-#define logVbCode(v)	((uint8_t) (((v) <= 1800) ? 0 : (((v) >= 3075) ? 255 : (((v) - 1800) / 5))))
+/* ma Vbat 1 byte: (Vbat_data.RMS - 1800) / 5, don vi 10mV -> 50mV/buoc, 18.00..30.75V */
+uint8_t __near logVbNow(void);
+/* dong ra 1 byte: out_curr_data.RMS / 4 (0.04A/buoc), kep 255 */
+uint8_t __near logRmsNow(void);
 
 /* bien ISR (r_cg_adc_user.c) */
 extern volatile int8_t logPre[LOG_PRE_N];
@@ -70,6 +78,8 @@ extern uint16_t logOffMark;
 #define DIS_MARK_MAGIC	0xD15Au
 extern uint16_t disMark;
 extern uint8_t disRsCnt, disRsCntN;
+/* kiem RAM khong khoi tao luc khoi dong (chong reset parity RAM), goi dau R_MAIN_UserInit */
+void __near logNoinitCheck(void);
 /* bit them vao byte RESF cua ban ghi khoi dong (RESF khong dung bit 6): may da tu chay lai che do xa */
 #define LOG_RESF_RESUME	0x40
 extern uint8_t disResumeBoot;
@@ -78,7 +88,19 @@ void __near logInit(void);					//goi 1 lan truoc vong main
 void __near logTask(void);					//goi moi vong main 1ms
 void __near logAutoDisEnd(uint8_t reason);	//goi truoc backToChargeSystem() trong SYS_AUTO_DIS
 uint8_t __near logBusy(void);				//1: flash dang chay lenh -> khong __halt()
+uint8_t __near logCntPend(void);			//1: bo dem chua luu xong -> SYS_STOP chua tat nguon
+#ifdef LOG_DUMP_P40
+#define logDumping()	0						//dump chi luc cap nguon, khong chen khung test
+#else
 uint8_t __near logDumping(void);			//1: dang dump -> khong gui khung test
-uint8_t __near logStatus(void);			//byte trang thai cho khung UART
+#endif
+#if defined(UART_MONITOR) || defined(CURR_DIAG) || defined(LOG_SIM)
+uint8_t __near logStatus(void);			//byte trang thai cho khung UART (chi ban test)
+#endif
+
+/* co bao khach (luu trong ban ghi bo dem, Document/phan_tich_binh_yeu.md muc 12) */
+#define LOG_F_WEAK		0x01		//AQ yeu: trung vi 3 lan R* hop le >= RS_WEAK_X x so goc
+#define LOG_F_INV		0x02		//inverter hong: PP chet / ngan mach chot ngay luc bat PWM
+uint8_t logWarn(void);						//co hien tai (LOG_F_*)
 
 #endif

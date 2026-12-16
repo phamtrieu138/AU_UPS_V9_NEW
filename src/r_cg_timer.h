@@ -927,11 +927,9 @@ Global functions
 ***********************************************************************************************************************/
 void R_TAU0_Create(void);
 void R_TAU0_Channel0_Start(void);
-void R_TAU0_Channel0_Stop(void);
 void R_TAU0_Channel1_Start(void);
 void R_TAU0_Channel1_Stop(void);
 void R_TAU0_Channel2_Start(void);
-void R_TAU0_Channel2_Stop(void);
 void R_TMR_RD0_Create(void);
 void R_TMR_RD0_Start(void);
 void R_TMR_RD0_Stop(void);
@@ -943,7 +941,6 @@ void R_TMR_RD1_Stop(void);
 void R_TMR_RD0_Create1(void);
 void R_TMR_RD1_Create1(void);
 void outVoltageSet(uint16_t RMS);
-uint16_t readOutVoltage(void);
 void phaseCalcu(uint16_t VPP);
 uint8_t PWMcontrol(uint8_t PWMflag);
 void setDutyDEC(uint16_t duty);

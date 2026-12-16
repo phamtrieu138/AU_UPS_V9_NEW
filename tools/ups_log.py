@@ -6,6 +6,8 @@ Dòng lệnh:
     python ups_log.py COM5            # đọc log, lưu file .bin, in báo cáo
     python ups_log.py log.bin         # phân tích file đã lưu
     python ups_log.py COM5 --clear    # xóa toàn bộ log (hỏi xác nhận)
+    python ups_log.py COM5 --tool0    # đọc qua chân TOOL0: chỉ nối RX + GND, rồi bật / reset máy (chờ 60 s)
+    python ups_log.py --erase-e2      # xóa log bằng E2 Lite (cắm vào header nạp, E2 Lite cấp 3,3V)
 
 Cần pyserial (pip install pyserial). Định dạng: Document/ke_hoach_log_flash.md, src/r_log.c.
 """
@@ -34,6 +36,11 @@ LOST_VBAT = 1500        # Vbat < 15V khi gần như không có dòng → không 
 LOST_RMS = 50           # 0,50A
 LOST_HV = 100           # HV còn >= 100V (tụ giữ) → không phải PP chập (PP chập thì HV về ~0)
 VB_PWM_OK = 21.0        # Vbat 150 ms sau khi bật PP còn >= 21V → nguồn bình còn tốt
+K_DC_AC = 9.5           # dòng DC bình / dòng AC ra khi motor chạy (giả định, Document/phan_tich_binh_yeu.md mục 3)
+BATT_WEAK_AS = 568      # A·s AC: ngưỡng báo AQ yếu (C750), r_cg_userdefine.h
+BRES = {1: "BỊ CẮT 0x03 SỚM → AQ YẾU",
+        2: "bị cắt 0x03 nhưng không kết luận (đã xả đủ / bình chưa đầy / dòng lớn / C750 = 0)",
+        3: "ĐẠT (xả ≥ ngưỡng, có motor, không bị cắt)"}
 
 # nhóm chẩn đoán (tóm tắt ở đầu báo cáo)
 CAT = {
@@ -102,15 +109,32 @@ def minutes(b, o=3):
 
 
 # ============================================================================ bộ đếm
-def decode_counters(img):
+def find_counter(img, ln):
+    """Bản bộ đếm hợp lệ có seq mới nhất, bản dài ln byte (64: FW có báo AQ yếu, 32: FW trước)."""
     best = None
-    for i in range(32):
-        r = img[3072 + i * 32: 3072 + i * 32 + 32]
-        if r[0] != 0xC5 or crc16(r[:30]) != u16(r, 30):
+    for i in range(1024 // ln):
+        r = img[3072 + i * ln: 3072 + i * ln + ln]
+        if r[0] != 0xC5 or crc16(r[:ln - 2]) != u16(r, ln - 2):
             continue
         sq = u16(r, 1)
         if best is None or (((sq - best[0]) & 0xFFFF) < 0x8000 and sq != best[0]):
             best = (sq, r)
+    return best
+
+
+def warn_txt(f):
+    s = []
+    if f & 1:
+        s.append("AQ YẾU")
+    if f & 2:
+        s.append("INVERTER HỎNG")
+    return ", ".join(s) if s else "không"
+
+
+def decode_counters(img):
+    best = find_counter(img, 64)
+    if best is None:
+        best = find_counter(img, 32)
     if best is None:
         return None, ["Chưa có bản ghi bộ đếm (máy chưa gặp sự kiện nào kể từ khi xóa log)."]
     r = best[1]
@@ -126,6 +150,9 @@ def decode_counters(img):
         "Reset: WDT %d, LVD %d, khác %d    Phiên xả chết đột ngột: %d" % (c["wdt"], c["lvd"], c["roth"], c["dead"]),
         "Đỉnh dòng lớn nhất từng gặp: ADC %d%s" % (c["peak"], " (bão hòa)" if c["peak"] >= 508 else ""),
     ]
+    if len(r) >= 64:                   # báo AQ yếu / inverter hỏng (Document/phan_tich_binh_yeu.md mục 12)
+        c["flag"] = r[30]
+        lines.append("Cờ báo khách: %s" % warn_txt(c["flag"]))
     return c, lines
 
 
@@ -193,6 +220,37 @@ def ev_short(r, H, ctx):
     return o
 
 
+def run_txt(b, label):
+    """Một lần motor chạy (5 byte): Vtruoc, Vtai, Iac/0,02A, nghỉ (x5,12 s), phút trong phiên."""
+    if b[0] == 0xFF:
+        return "%s: --" % label
+    vpre, vload, iac = 18 + b[0] * 0.05, 18 + b[1] * 0.05, b[2] * 0.02
+    rs = "%.0f mΩ" % ((vpre - vload) * 1000 / (K_DC_AC * iac)) if iac > 0 else "--"
+    rest = b[3] * 5.12
+    return "%s: phút %d, nghỉ trước %s%.0f s, Vtruoc %.2fV, Vtai %.2fV, Iac %.2fA → R* %s%s" % (
+        label, b[4], "≥" if b[3] == 255 else "", rest, vpre, vload, iac, rs, "" if rest >= 60 else " (nghỉ < 60 s, R* thấp giả)")
+
+
+def batt_lines(r, reason):
+    """Số liệu bình (byte 43-58, Document/phan_tich_binh_yeu.md mục 11). Bản FW cũ: toàn 0xFF."""
+    if reason in (0xFD, 0xFF) and r[47] == 0xFF:
+        return []
+    if r[43] == 0xFF and r[44] == 0xFF and r[45] == 0xFF and r[47] == 0xFF:
+        return []                      # firmware chưa ghi số liệu bình
+    o = []
+    if reason not in (0xFD, 0xFF):
+        a_s = u16(r, 43)
+        o.append("Bình: đã xả %d A·s AC ≈ %.2f Ah DC (K=%.1f), motor chạy %d lần, Vbat cuối phiên (tải nhỏ) %s" % (
+            a_s, a_s * K_DC_AC / 3600, K_DC_AC, r[45], vb(r[46])))
+    o.append(run_txt(r[47:52], "  lần chạy đầu (≥ 2 phút)"))
+    if reason not in (0xFD, 0xFF) and r[52] != 0xFF:
+        o.append(run_txt(r[52:57], "  lần chạy cuối") + ", lúc đã xả %.2f Ah" % (u16(r, 57) * K_DC_AC / 3600))
+    if reason not in (0xFD, 0xFF) and r[59] != 0xFF:   # FW có báo AQ yếu: cờ + kết quả xét AQ lúc đóng phiên
+        o.append("  Xét AQ (ngưỡng %.1f Ah DC): %s; cờ lúc đóng phiên: %s" % (
+            BATT_WEAK_AS * K_DC_AC / 3600, BRES.get(r[60], "không kết luận (không bị cắt, xả chưa đủ)"), warn_txt(r[59])))
+    return o
+
+
 def ev_session(r, H, ctx):
     mil = [r[13 + i] for i in range(6)]
     o = ["Loại %s, Vbat lúc bắt đầu %s, nhiệt độ %s" % (STATE.get(r[8], r[8]), v10(u16(r, 9)),
@@ -212,6 +270,7 @@ def ev_session(r, H, ctx):
         o.append("Vbat thấp nhất %s, HV thấp nhất khi có tải %s, HV cao nhất %s, RMS lớn nhất %s, ngắn mạch tự phục hồi %d" % (
             none16(u16(r, 34), v10), none16(u16(r, 36), lambda v: "%dV" % v),
             none16(u16(r, 38), lambda v: "%dV" % v if v else "--"), none16(u16(r, 40), lambda v: "%.2fA" % (v / 100)), r[42]))
+    o += batt_lines(r, reason)
     lost = ctx.get("lost")
     if lost:
         H.append(lost_hint(ctx))
@@ -425,19 +484,28 @@ def list_ports():
     return [(p.device, p.description) for p in lp.comports()]
 
 
-def dump(port, timeout=5.0):
-    """Đọc 4 KB log. Trả về (firmware, img). Lỗi thì raise RuntimeError."""
+def dump(port, timeout=5.0, listen=False):
+    """Đọc 4 KB log. Trả về (firmware, img). Lỗi thì raise RuntimeError.
+    listen=True: không gửi lệnh, chờ máy tự đẩy log ra TOOL0 lúc khởi động."""
     import serial
     with serial.Serial(port, BAUD, timeout=0.1) as s:
         s.reset_input_buffer()
-        s.write(CMD_DUMP)
+        if not listen:
+            s.write(CMD_DUMP)
         buf = b""
         t0 = time.time()
+        shown = -1
         while time.time() - t0 < timeout:
             buf += s.read(max(1, s.in_waiting))
             k = buf.find(b"ULOG")
             if k >= 0 and len(buf) >= k + 8 + 4096:
                 return u16(buf[k:k + 8], 4), bytes(buf[k + 8:k + 8 + 4096])
+            if listen and len(buf) != shown:
+                shown = len(buf)
+                print("\r  nhận %d byte, ULOG %s, đầu: %s   " % (shown, "có" if k >= 0 else "chưa",
+                                                              buf[:12].hex(" ")), end="", flush=True)
+    if listen:
+        print()
     raise RuntimeError("Không nhận được đủ dữ liệu log.\n- Máy không trả log khi cầu H đang chạy PWM (đang xả ra tải);"
                        " các lúc khác (nạp, tắt, báo lỗi...) đều đọc được\n"
                        "- Kiểm tra dây TX/RX của USB-TTL và cổng COM\n- Đóng SerialPlot / phần mềm khác đang mở cổng")
@@ -452,6 +520,24 @@ def clear(port):
     _, img = dump(port)
     a = analyze(img)
     return not a["events"] and (a["counters"] is None or not any(v for k, v in a["counters"].items()))
+
+
+RFP_CLI = r"C:\Program Files (x86)\Renesas Electronics\Programming Tools\Renesas Flash Programmer V3.13\rfp-cli.exe"
+
+
+def clear_e2(vo="3.3"):
+    """Xóa 4 KB data flash (0xF1000-0xF1FFF) bằng E2 Lite qua TOOL0, không đụng code flash.
+    vo: E2 Lite cấp nguồn (3.3 / 5); None = máy tự có nguồn. Trả về (ok, output)."""
+    import os
+    import subprocess
+    if not os.path.exists(RFP_CLI):
+        raise RuntimeError("Không thấy rfp-cli (Renesas Flash Programmer V3.13):\n" + RFP_CLI)
+    cmd = [RFP_CLI, "-d", "RL78", "-t", "e2l"] + (["-vo", vo] if vo else []) + \
+          ["-erase", "-range", "0xF1000,0xF1FFF", "-noquery"]
+    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    out = (r.stdout or "") + (r.stderr or "")
+    return ("Operation successful" in out) and r.returncode == 0, out
 
 
 def save_bin(img, folder="."):
@@ -472,6 +558,13 @@ def main():
     except Exception:
         pass
     src = sys.argv[1]
+    if src == "--erase-e2":
+        if input("Xóa toàn bộ log bằng E2 Lite? Gõ XOA để xác nhận: ").strip() != "XOA":
+            print("Hủy.")
+            return
+        ok, out = clear_e2()
+        print("Đã xóa." if ok else "Xóa lỗi:\n" + out)
+        return
     if src.lower().endswith(".bin"):
         img = open(src, "rb").read()
         title = src
@@ -482,7 +575,11 @@ def main():
                 return
             print("Đã xóa." if clear(src) else "Xóa chưa sạch, thử lại.")
             return
-        fw, img = dump(src)
+        if "--tool0" in sys.argv:
+            print("Đang chờ log trên TOOL0, hãy bật / reset máy (60 s)...")
+            fw, img = dump(src, 60.0, listen=True)
+        else:
+            fw, img = dump(src)
         name = save_bin(img)
         title = "Firmware %d, đã lưu %s" % (fw, name)
     if len(img) != 4096:

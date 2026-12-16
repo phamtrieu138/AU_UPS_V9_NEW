@@ -62,7 +62,6 @@ Global variables and functions
 ***********************************************************************************************************************/
 /* Start user code for global. Do not edit comment generated here */
 //uint16_t uartCnt = 0;
-//extern uint8_t dataOut[16];
 //variants of ADC
 extern uint8_t doneCalcuRMS;
 extern uint16_t currIdleWin;
@@ -121,7 +120,10 @@ uint8_t disResumeBoot = 0;		//1: lan khoi dong nay la tu chay lai sau reset luc 
 volatile uint8_t testWdtHang = 0;	//UART E7: main treo -> reset WDT
 #endif
 static void disMarkTask(void);
-static void chargeGridProtect(void);
+static void __near chargeGridProtect(void);
+static void __near warnTask(void);
+static uint8_t shortRetryTask(void);
+extern uint8_t buzzWarn;
 //mat luoi khi tu xa dang chay inverter (PWM da bat): vao SYS_DIS giu nguyen PP / PWM, dau ra khong gian doan
 static uint8_t disResume = 0;
 #ifdef TEST_RELAY
@@ -409,30 +411,15 @@ void main(void)
 					sysDis.underBattVolCnt = 0;
 				// output short circuit protect
 				// output short circuit protect: cat cau H, thu lai toi da SHORT_RETRY_MAX lan (loc dong nap tu), qua so lan thi chot loi
-				if (outputShortFlag) {
-					shortQuietCnt = 0;
-					if (shortRetryCnt >= SHORT_RETRY_MAX) {
-						sysDis.PPflag = FALSE;		//ISR giu push pull, chot loi thi tat
-						sysCom.state = SYS_DIS_ERR;
-						sysDis.errCode = 0x04;
-						if (sysDis.errCnt == 0)
-							shortLatchCnt = 0;		//errCnt ve 0 (sau sac) thi dem lai tu dau
-						sysDis.errCnt++;
-						if (++shortLatchCnt >= SHORT_LATCH_MAX)
-							sysDis.errCnt = 4;		//du so dot: ep khoa SYS_STOP o SYS_DIS_ERR
-					} else {
-						if (shortRetryHold < SHORT_RETRY_HOLD_MS)
-							shortRetryHold++;	//giu co de PWMcontrol(0) dung sach cau H
-						else {
-							shortRetryHold = 0;
-							shortRetryCnt++;
-							outputShortFlag = 0;	//PWMcontrol tu khoi dong lai cau H
-						}
-					}
-				} else if (shortQuietCnt < SHORT_RETRY_QUIET_MS) {
-					shortQuietCnt++;
-				} else {
-					shortRetryCnt = 0;
+				if (shortRetryTask()) {
+					sysDis.PPflag = FALSE;		//ISR giu push pull, chot loi thi tat
+					sysCom.state = SYS_DIS_ERR;
+					sysDis.errCode = 0x04;
+					if (sysDis.errCnt == 0)
+						shortLatchCnt = 0;		//errCnt ve 0 (sau sac) thi dem lai tu dau
+					sysDis.errCnt++;
+					if (++shortLatchCnt >= SHORT_LATCH_MAX)
+						sysDis.errCnt = 4;		//du so dot: ep khoa SYS_STOP o SYS_DIS_ERR
 				}
 				//low PP voltage
 				if (checkPP(sysDis.checkPPflag) == TRUE) {
@@ -450,8 +437,10 @@ void main(void)
 						sysDis.errCnt += 4;
 					}
 				}
+#if D_TYPE != 0
 				// calculate SOC for D ups display
 				disSOCCalcu(&SOC);
+#endif
 				//reset bien chargeState
 				if (out_curr_data.RMS > 100) {
 					sysDis.noLoadCnt = 0;
@@ -510,7 +499,8 @@ void main(void)
 				sysDis.relayFlag = FALSE;
 				sysCom.ledState = LED_OFF;
 				setPowerMCU_ON();
-				if (sysCom.cnt < 301) {
+				//giu nguon toi khi bo dem luu xong (co the phai xoa block), toi da 3s
+				if ((sysCom.cnt < 301) || (logCntPend() && (sysCom.cnt < 3000))) {
 					sysCom.cnt++;
 				} else
 					sysCom.state = SYS_OFF;
@@ -675,6 +665,9 @@ void main(void)
 					sysDis.underBattVolCnt = 0;
 					autoDisLightMs = 0;
 					autoDisLowVMs = 0;
+					shortRetryCnt = 0;
+					shortRetryHold = 0;
+					shortQuietCnt = 0;
 					memset(overRMScnt, 0, sizeof(overRMScnt));	//du 8 bac (cu: 7, bo sot bac 105%)
 					memcpy(currentADCMAX, currentADCMAXDIS,
 							sizeof(currentADCMAX));
@@ -795,8 +788,9 @@ void main(void)
 							}
 							doneCalcuRMS = 0;
 						}
-						// output short circuit protect
-						if (outputShortFlag) {
+						//ngan mach: thu lai nhu luc mat dien (giu cau H tat 5ms, toi da 2 lan), het luot thi dung tu xa,
+						//chi 1 dot (khong chay lai sau 7s nhu SYS_DIS) de cau H chap that khong chiu them
+						if (shortRetryTask()) {
 							outputShortFlag = 0;
 							sysDis.PPflag = FALSE;
 							sysDis.PWMflag = FALSE;
@@ -806,7 +800,9 @@ void main(void)
 					}
 					break;
 				}
+#if D_TYPE != 0
 				disSOCCalcu(&SOC);
+#endif
 				setDutyDEC(0x320);
 				if (sysCharg.lineFlag == 0) {
 					//inverter dang chay du (case 3, PWM bat): sang xa khong tat dau ra.
@@ -866,10 +862,15 @@ void main(void)
 					timeOut10ms = 9;
 				} else
 					--timeOut10ms;
+#if D_TYPE != 0
 				if ((D_TYPE == 0) || (varCntTest > 350)|| (timeOfChargeState == 0))
 					ledUpdate(sysCom.ledState, sysDis.errCode);
 				else
 					LED_D_UPDATE(SOC, sysCom.ledState);
+#else
+				ledUpdate(sysCom.ledState, sysDis.errCode);
+#endif
+				warnTask();				//sau ledUpdate: den do bao de len den nap
 				if ((sysCom.state == SYS_DIS)
 						|| (sysCom.state == SYS_DIS_ERR)) {
 					if (sysDis.pushButton == 0)
@@ -886,7 +887,8 @@ void main(void)
 				chargeErrWaitTask();
 				disMarkTask();
 				//ISR ngan mach da tat PP, khong bat lai khi state chua chuyen sang ERR
-				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)) ? FALSE : sysDis.PPflag); 			//control ON/OFF push pull (SYS_DIS: giu push pull khi retry)
+				PPcontrol((outputShortFlag && (sysCom.state != SYS_DIS)
+						&& ((sysCom.state != SYS_AUTO_DIS) || (sysCom.autoDisState != 3))) ? FALSE : sysDis.PPflag);	//xa / tu xa (case 3): giu push pull khi retry
 				RELAYcontrol(sysDis.relayFlag); 		// control ON/OFF relay
 				phaseCalcu(HV_data.RMS);			//calcu phase for PWM adjust
 				//SYS_CHARGE khong dung HV: ADC do cam bien nhiet thay khe HV. Roi SYS_CHARGE thi doc HV lai ngay
@@ -934,6 +936,7 @@ void main(void)
 void R_MAIN_UserInit(void)
 {
     /* Start user code. Do not edit comment generated here */
+	logNoinitCheck();	//PHAI dau tien: RAM khong khoi tao rac sau POR, doc la reset parity (kinh_nghiem muc 21)
 	//reset luc dang xa: giu nguon MCU ngay (truoc moi viec khac), main vao thang SYS_DIS.
 	//Chi khi reset do WDT / lenh la / parity RAM / truy cap trai phep (RESF_RESUME_BITS) va KHONG co LVD:
 	//POR (RESF = 0, RAM rac) va LVD (nguon dang sut / dang tat / bi cap nguoc nua voi) -> khoi dong binh thuong
@@ -955,6 +958,10 @@ void R_MAIN_UserInit(void)
 	R_UART0_Start();
 	R_UART0_Receive(&RXdataReceiver, 1);
 	logInit();			//mo PFDL, quet data flash (log loi)
+#ifdef LOG_DUMP_P40
+	if (!disResumeBoot)
+		logDumpBoot();	//cap nguon: day log ra P40/TOOL0 (~0.36s). Tu chay lai luc xa thi bo qua
+#endif
 	EI();
 	/* End user code. Do not edit comment generated here */
 }
@@ -966,11 +973,20 @@ void R_MAIN_UserInit(void)
 static void chargeErrWaitTask(void) {
 	static uint16_t secPrev = 0;
 	static uint8_t btnPrev = 0;
+#ifdef LOG_CLR_BTN_S
+	static uint8_t btnS = 0, clrBeep = 0;
+#endif
 	uint16_t sec = sysCom.clock.sec;
 	if (sec != secPrev) {
 		secPrev = sec;
 		if (chgWaitS != 0)
 			chgWaitS--;
+#ifdef LOG_CLR_BTN_S
+		if ((btnS < 255) && (++btnS == LOG_CLR_BTN_S)) {
+			logCmd = LOG_CMD_CLEAR;
+			clrBeep = WARN_BEEP_MS;
+		}
+#endif
 		if ((sysCom.state == SYS_CHARGE) && (sysDis.relayFlag == TRUE)) {
 			if (chgOkS < CHG_OK_RESET_S)
 				chgOkS++;
@@ -985,6 +1001,16 @@ static void chargeErrWaitTask(void) {
 	if (sysDis.pushButton && (btnPrev == 0))
 		chgWaitS = 0;
 	btnPrev = sysDis.pushButton;
+#ifdef LOG_CLR_BTN_S
+	//co luoi (SYS_CHARGE) giu nut > LOG_CLR_BTN_S - 1 giay: xoa log (bo dem + su kien), coi tit 1 tieng WARN_BEEP_MS.
+	//buzzWarn dat sau warnTask nen buzzerUpdate vong sau van thay
+	if (!sysDis.pushButton || (sysCom.state != SYS_CHARGE))
+		btnS = 0;
+	if (clrBeep) {
+		clrBeep--;
+		buzzWarn = 1;
+	}
+#endif
 }
 ///////////////////////////
 //giu nguon khi reset, goi moi vong main: dang chay bang binh (SYS_DIS / SYS_DIS_ERR) thi dat dau;
@@ -1021,8 +1047,59 @@ static void disMarkTask(void) {
 	}
 }
 ///////////////////////////
+//bao AQ yeu / inverter hong (co trong log, r_log.c), goi moi vong main. Khi cua chay (dong >= 0.5A trong 1s gan nhat)
+//bang luoi (SYS_CHARGE, relay hut) hoac bang inverter (xa / tu xa, PWM bat): 2 nhip (AQ yeu) / 3 nhip (inverter hong,
+//uu tien) den do + coi, moi nhip WARN_BEEP_MS sang / WARN_BEEP_MS tat, nghi WARN_GAP_MS roi lap. Cua dung 1s thi thoi.
+//Den xanh / vang van theo trang thai (ledUpdate); buzzerUpdate keu theo buzzWarn o BUZZ_CHARGE / BUZZ_DIS
+static void __near warnTask(void) {
+	static uint16_t ph = 0;
+	uint8_t f = logWarn();
+	uint16_t n;
+	buzzWarn = 0;
+#if D_TYPE != 0
+	ledWarnD = 0;
+#endif
+	if ((f == 0) || (currIdleWin >= RELAY_IDLE_WIN_DIS)
+			|| !(((sysCom.state == SYS_CHARGE) && sysDis.relayFlag)
+					|| (((sysCom.state == SYS_DIS) || (sysCom.state == SYS_AUTO_DIS)) && sysDis.PWMflag))) {
+		ph = 0;					//lan cua chay sau bao ngay tu dau
+		return;
+	}
+	n = (f & LOG_F_INV) ? (3 * 2 * WARN_BEEP_MS) : (2 * 2 * WARN_BEEP_MS);
+	if ((ph < n) && ((ph % (2 * WARN_BEEP_MS)) < WARN_BEEP_MS)) {
+		buzzWarn = 1;
+#if D_TYPE != 0
+		ledWarnD = 1;		//ban D: LED_RED = chan D0 cua mach quet den, ghi thang lam sang sai den -> bat den do qua ledDmoi
+#else
+		LED_RED = 1;
+#endif
+	}
+	if (++ph >= n + WARN_GAP_MS)
+		ph = 0;
+}
+//ngan mach luc xa / tu xa: ISR da cat cau H; giu tat SHORT_RETRY_HOLD_MS roi cho chay lai, toi da SHORT_RETRY_MAX lan.
+//Khong ngat trong SHORT_RETRY_QUIET_MS thi xoa bo dem. Tra ve 1 khi het luot (chot loi)
+static uint8_t shortRetryTask(void) {
+	if (outputShortFlag) {
+		shortQuietCnt = 0;
+		if (shortRetryCnt >= SHORT_RETRY_MAX)
+			return 1;
+		if (shortRetryHold < SHORT_RETRY_HOLD_MS)
+			shortRetryHold++;	//giu co de PWMcontrol(0) dung sach cau H
+		else {
+			shortRetryHold = 0;
+			shortRetryCnt++;
+			outputShortFlag = 0;	//PWMcontrol tu khoi dong lai cau H
+		}
+	} else if (shortQuietCnt < SHORT_RETRY_QUIET_MS)
+		shortQuietCnt++;
+	else
+		shortRetryCnt = 0;
+	return 0;
+}
+///////////////////////////
 //SYS_CHARGE khi relay hut luoi: ngan mach (co ISR) va qua tai nguong luoi -> SYS_CHARGE_ERR
-static void chargeGridProtect(void) {
+static void __near chargeGridProtect(void) {
 	if (outputShortFlag) {
 		sysCom.state = SYS_CHARGE_ERR;
 		sysCharg.errCode = 4;
@@ -1175,7 +1252,7 @@ int16_t battTempX10(void) {
 }
 //nhiet do x10 dung cho bu nhiet: loc cham ~20 phut + tre TEMP_COMP_HYST_X10 (chong nhay 1 bac 10mV o bien lam tron)
 //T gia lap qua UART (E1) ap dung ngay, khong qua loc/tre
-int16_t battTempCompX10(void) {
+int16_t __near battTempCompX10(void) {
 	static int16_t tHold = TEMP_DEFAULT_X10;
 	int16_t t;
 #ifdef TEMP_TEST_OVERRIDE
@@ -1207,34 +1284,28 @@ uint16_t vFloatSet(void) {
 		return VFLOAT_25C;
 	return tempCompVol(VFLOAT_25C, TCOMP_FLOAT_X10);
 }
+#if D_TYPE != 0	//muc AQ cho LED ban D: muc s (1..5) ha xuong khi Vbat < nguong (5 dung nguong cua 4)
+static const uint16_t socDownV[5] = { 0, 2000, 2150, 2200, 2300 };
 void disSOCCalcu(unsigned char *state) {
-	unsigned char *socState;
-	socState = state;
-	switch (*socState) {
-	case 1:
-		if (Vbat_data.RMS < 2000)
-			(*socState = 0);
-		break;
-	case 2:
-		if (Vbat_data.RMS < 2150)
-			(*socState) = 1;
-		break;
-	case 3:
-		if (Vbat_data.RMS < 2200)
-			(*socState) = 2;
-		break;
-	case 4:
-	case 5:
-		if (Vbat_data.RMS < 2300)
-			(*socState) = 3;
-		break;
-	}
+	uint8_t s = *state;
+	if ((s == 0) || (s > 5))
+		return;
+	if (s == 5)
+		s = 4;
+	if (Vbat_data.RMS < socDownV[s])
+		*state = (unsigned char) (s - 1);
 }
+#endif
+#if defined(UART_MONITOR) || defined(CURR_DIAG) || defined(UART_FAST_VBAT) || defined(TEST_RELAY) || defined(UART_OVL)
+#define UART_FRAME		//co it nhat 1 kieu khung UART (ban phat hanh: khong, chi dump log F1)
+#endif
+#ifdef UART_FRAME
 //khung SerialPlot "Custom Frame": 0xAA + UART_CH x int16 (byteL, byteH) + checksum (tong byte du lieu & 0xFF)
 static void uartPut16(uint8_t ch, uint16_t v) {
 	dataUartOut[1 + 2 * ch] = (uint8_t) v;
 	dataUartOut[2 + 2 * ch] = (uint8_t) (v >> 8);
 }
+#endif
 #ifdef CURR_DIAG
 //tu tong d, d^2 cua win cua so: off16 = (trung binh - CURR_ZERO_ADC) x 16, sig16 = do lech chuan (bo trung binh) x 16
 static void dgCalc(int32_t sum, uint32_t sq, uint16_t win, int16_t *off16,
@@ -1336,8 +1407,10 @@ extern volatile int16_t scFrame[SCOPE_N + 3];
 extern volatile uint8_t scState;
 #endif
 void uartSendData(void) {
+#ifdef UART_FRAME
 	static uint16_t demUart = 0;
 	uint8_t i, sum;
+#endif
 #ifdef UART_FAST_VBAT
 	//test: moi vong main 1ms gui 0xAA + [Vbat tuc thoi (1 mau ADC), Vbat.RMS, TDR03, vSetRamp] int16 + checksum = 10 byte
 	uint16_t v;
@@ -1446,6 +1519,7 @@ void uartSendData(void) {
 		return;
 	}
 #endif
+#if defined(UART_MONITOR) || defined(CURR_DIAG)
 	if (demUart < UART_PERIOD_MS)
 		demUart++;
 	else {
@@ -1475,5 +1549,34 @@ void uartSendData(void) {
 		dataUartOut[1 + 2 * UART_CH] = sum;
 		R_UART0_Send(dataUartOut, 2 + 2 * UART_CH);
 	}
+#endif
+#ifndef UART_FRAME
+	//KHUNG TEST FCT (giu NGUYEN nhu V9.2.1, may test FCT o xuong doc): cu 500 vong main gui 13 byte
+	//0xAA, FIRMWARE_VER, Vbat.RMS, HV.RMS, out_curr.RMS, errCode, timeOfChargeState (16 bit, byte thap truoc), khong checksum.
+	//KHONG bo / doi khung nay de tiet kiem ROM (ab79de9 da tat nham -> FCT khong doc duoc)
+	{
+	static uint16_t demUart = 0;
+	uint16_t firmware = FIRMWARE_VER;
+	if (demUart < 500)
+		demUart++;
+	else if (!logDumping()) {		//dump log qua UART0 (khong LOG_DUMP_P40): cho dump xong
+		demUart = 0;
+		dataUartOut[0] = 0xAA;
+		dataUartOut[1] = (uint8_t) (firmware);
+		dataUartOut[2] = (uint8_t) (firmware >> 8);
+		dataUartOut[3] = (uint8_t) (Vbat_data.RMS);
+		dataUartOut[4] = (uint8_t) (Vbat_data.RMS >> 8);
+		dataUartOut[5] = (uint8_t) (HV_data.RMS);
+		dataUartOut[6] = (uint8_t) (HV_data.RMS >> 8);
+		dataUartOut[7] = (uint8_t) (out_curr_data.RMS);
+		dataUartOut[8] = (uint8_t) (out_curr_data.RMS >> 8);
+		dataUartOut[9] = (uint8_t) (sysDis.errCode);
+		dataUartOut[10] = (uint8_t) (sysDis.errCode >> 8);
+		dataUartOut[11] = (uint8_t) (timeOfChargeState);
+		dataUartOut[12] = (uint8_t) (timeOfChargeState >> 8);
+		R_UART0_Send(dataUartOut, 13);
+	}
+	}
+#endif
 }
 /* End user code. Do not edit comment generated here */

@@ -137,21 +137,6 @@ void R_TAU0_Channel0_Start(void)
 }
 
 /***********************************************************************************************************************
-* Function Name: R_TAU0_Channel0_Stop
-* Description  : This function stops TAU0 channel 0 counter.
-* Arguments    : None
-* Return Value : None
-***********************************************************************************************************************/
-void R_TAU0_Channel0_Stop(void)
-{
-    TT0 |= _0001_TAU_CH0_STOP_TRG_ON | _0008_TAU_CH3_STOP_TRG_ON;
-    TOE0 &= ~_0008_TAU_CH3_OUTPUT_ENABLE;
-    /* Mask channel 0 interrupt */
-    TMMK00 = 1U;    /* disable INTTM00 interrupt */
-    TMIF00 = 0U;    /* clear INTTM00 interrupt flag */
-}
-
-/***********************************************************************************************************************
 * Function Name: R_TAU0_Channel1_Start
 * Description  : This function starts TAU0 channel 1 counter.
 * Arguments    : None
@@ -189,20 +174,6 @@ void R_TAU0_Channel2_Start(void)
     TMIF02 = 0U;    /* clear INTTM02 interrupt flag */
     TMMK02 = 0U;    /* enable INTTM02 interrupt */
     TS0 |= _0004_TAU_CH2_START_TRG_ON;
-}
-
-/***********************************************************************************************************************
-* Function Name: R_TAU0_Channel2_Stop
-* Description  : This function stops TAU0 channel 2 counter.
-* Arguments    : None
-* Return Value : None
-***********************************************************************************************************************/
-void R_TAU0_Channel2_Stop(void)
-{
-    TT0 |= _0004_TAU_CH2_STOP_TRG_ON;
-    /* Mask channel 2 interrupt */
-    TMMK02 = 1U;    /* disable INTTM02 interrupt */
-    TMIF02 = 0U;    /* clear INTTM02 interrupt flag */
 }
 
 /***********************************************************************************************************************

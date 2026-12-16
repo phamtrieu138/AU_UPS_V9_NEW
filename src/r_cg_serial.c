@@ -34,6 +34,7 @@ Includes
 /* Start user code for include. Do not edit comment generated here */
 /* End user code. Do not edit comment generated here */
 #include "r_cg_userdefine.h"
+#include "r_log.h"
 
 /***********************************************************************************************************************
 Pragma directive
@@ -130,23 +131,6 @@ void R_UART0_Start(void)
 }
 
 /***********************************************************************************************************************
-* Function Name: R_UART0_Stop
-* Description  : This function stops the UART0 module operation.
-* Arguments    : None
-* Return Value : None
-***********************************************************************************************************************/
-void R_UART0_Stop(void)
-{
-    STMK0 = 1U;    /* disable INTST0 interrupt */
-    SRMK0 = 1U;    /* disable INTSR0 interrupt */
-    ST0 |= _0002_SAU_CH1_STOP_TRG_ON | _0001_SAU_CH0_STOP_TRG_ON;    /* disable UART0 receive and transmit */
-    SOE0 &= ~_0001_SAU_CH0_OUTPUT_ENABLE;    /* disable UART0 output */
-    STIF0 = 0U;    /* clear INTST0 interrupt flag */
-    SRIF0 = 0U;    /* clear INTSR0 interrupt flag */
-   
-}
-
-/***********************************************************************************************************************
 * Function Name: R_UART0_Receive
 * Description  : This function receives UART0 data.
 * Arguments    : rx_buf -
@@ -184,6 +168,7 @@ MD_STATUS R_UART0_Receive(uint8_t * const rx_buf, uint16_t rx_num)
 * Return Value : status -
 *                    MD_OK or MD_ARGERROR
 ***********************************************************************************************************************/
+/* luon build: khung test FCT 500 ms (uartSendData) gui qua UART0 o moi ban */
 MD_STATUS R_UART0_Send(uint8_t * const tx_buf, uint16_t tx_num)
 {
     MD_STATUS status = MD_OK;
