@@ -168,7 +168,7 @@ MD_STATUS R_UART0_Receive(uint8_t * const rx_buf, uint16_t rx_num)
 * Return Value : status -
 *                    MD_OK or MD_ARGERROR
 ***********************************************************************************************************************/
-#ifndef LOG_DUMP_P40	/* ban dump P40: khong ai gui UART (cac macro khung test can tat LOG_DUMP_P40) */
+/* luon build: khung test FCT 500 ms (uartSendData) gui qua UART0 o moi ban */
 MD_STATUS R_UART0_Send(uint8_t * const tx_buf, uint16_t tx_num)
 {
     MD_STATUS status = MD_OK;
@@ -190,7 +190,6 @@ MD_STATUS R_UART0_Send(uint8_t * const tx_buf, uint16_t tx_num)
 
     return (status);
 }
-#endif
 
 /* Start user code for adding. Do not edit comment generated here */
 /* End user code. Do not edit comment generated here */

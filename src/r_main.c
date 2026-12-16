@@ -1556,5 +1556,33 @@ void uartSendData(void) {
 		R_UART0_Send(dataUartOut, 2 + 2 * UART_CH);
 	}
 #endif
+#ifndef UART_FRAME
+	//KHUNG TEST FCT (giu NGUYEN nhu V9.2.1, may test FCT o xuong doc): cu 500 vong main gui 13 byte
+	//0xAA, FIRMWARE_VER, Vbat.RMS, HV.RMS, out_curr.RMS, errCode, timeOfChargeState (16 bit, byte thap truoc), khong checksum.
+	//KHONG bo / doi khung nay de tiet kiem ROM (ab79de9 da tat nham -> FCT khong doc duoc)
+	{
+	static uint16_t demUart = 0;
+	uint16_t firmware = FIRMWARE_VER;
+	if (demUart < 500)
+		demUart++;
+	else if (!logDumping()) {		//dump log qua UART0 (khong LOG_DUMP_P40): cho dump xong
+		demUart = 0;
+		dataUartOut[0] = 0xAA;
+		dataUartOut[1] = (uint8_t) (firmware);
+		dataUartOut[2] = (uint8_t) (firmware >> 8);
+		dataUartOut[3] = (uint8_t) (Vbat_data.RMS);
+		dataUartOut[4] = (uint8_t) (Vbat_data.RMS >> 8);
+		dataUartOut[5] = (uint8_t) (HV_data.RMS);
+		dataUartOut[6] = (uint8_t) (HV_data.RMS >> 8);
+		dataUartOut[7] = (uint8_t) (out_curr_data.RMS);
+		dataUartOut[8] = (uint8_t) (out_curr_data.RMS >> 8);
+		dataUartOut[9] = (uint8_t) (sysDis.errCode);
+		dataUartOut[10] = (uint8_t) (sysDis.errCode >> 8);
+		dataUartOut[11] = (uint8_t) (timeOfChargeState);
+		dataUartOut[12] = (uint8_t) (timeOfChargeState >> 8);
+		R_UART0_Send(dataUartOut, 13);
+	}
+	}
+#endif
 }
 /* End user code. Do not edit comment generated here */
