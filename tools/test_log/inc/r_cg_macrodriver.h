@@ -9,4 +9,7 @@
 #define EI() ((void)0)
 typedef unsigned short MD_STATUS;
 #define MD_OK 0
+/* dump P40 (logDumpBoot): sim khong goi, chi can bien dich duoc */
+static struct { uint8_t no0; } P4_bit, PM4_bit;
+static volatile uint16_t TCR00;
 #endif
