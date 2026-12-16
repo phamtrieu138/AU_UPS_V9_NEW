@@ -78,6 +78,8 @@ extern uint16_t logOffMark;
 #define DIS_MARK_MAGIC	0xD15Au
 extern uint16_t disMark;
 extern uint8_t disRsCnt, disRsCntN;
+/* kiem RAM khong khoi tao luc khoi dong (chong reset parity RAM), goi dau R_MAIN_UserInit */
+void __near logNoinitCheck(void);
 /* bit them vao byte RESF cua ban ghi khoi dong (RESF khong dung bit 6): may da tu chay lai che do xa */
 #define LOG_RESF_RESUME	0x40
 extern uint8_t disResumeBoot;
