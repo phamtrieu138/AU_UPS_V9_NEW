@@ -29,6 +29,26 @@ uint16_t disMark;
 uint8_t disRsCnt, disRsCntN;
 #pragma section
 
+/* RAM khong khoi tao: sau POR la rac. RL78 doc o RAM chua tung ghi -> loi parity -> RESET (RESF 0x04).
+ * Goi 1 lan, dau R_MAIN_UserInit, truoc moi lan doc cac bien tren (logResf da ghi trong hdwinit):
+ * tam tat reset parity, doc thu du moi byte, RPEF bat = co o rac -> ghi lai mac dinh (ghi xong parity dung),
+ * roi bat lai reset parity. Kiem magic / cap dao bit van giu de bat RAM rac co parity tinh co dung */
+void __near logNoinitCheck(void) {
+	volatile uint16_t t;
+	RPECTL = 0x80;		/* RPERDIS = 1, RPEF = 0 */
+	t = *(volatile uint16_t *) &logOffMark;
+	t = *(volatile uint16_t *) &disMark;
+	t = *(volatile uint8_t *) &disRsCnt;
+	t = *(volatile uint8_t *) &disRsCntN;
+	if (RPEF) {
+		logOffMark = 0;
+		disMark = 0;
+		disRsCnt = 0;
+		disRsCntN = 0xFF;
+	}
+	RPECTL = 0x00;		/* RPEF = 0, RPERDIS = 0: bat lai reset parity */
+}
+
 /* ------------------------------------------------------------------ hang so */
 #define EV_PER_BLK		16
 #define EV_N			48

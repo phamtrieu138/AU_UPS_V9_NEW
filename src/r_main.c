@@ -937,6 +937,7 @@ void main(void)
 void R_MAIN_UserInit(void)
 {
     /* Start user code. Do not edit comment generated here */
+	logNoinitCheck();	//PHAI dau tien: RAM khong khoi tao rac sau POR, doc la reset parity (kinh_nghiem muc 21)
 	//reset luc dang xa: giu nguon MCU ngay (truoc moi viec khac), main vao thang SYS_DIS.
 	//Chi khi reset do WDT / lenh la / parity RAM / truy cap trai phep (RESF_RESUME_BITS) va KHONG co LVD:
 	//POR (RESF = 0, RAM rac) va LVD (nguon dang sut / dang tat / bi cap nguoc nua voi) -> khoi dong binh thuong

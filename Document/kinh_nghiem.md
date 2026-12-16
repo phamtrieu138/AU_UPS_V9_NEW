@@ -641,3 +641,18 @@ Chập đầu ra 3 lần (log `tools/logs/sc_buoc3_20261208/ups_log_chap.txt`). 
   - Chỉ số dùng để báo phải so được giữa các lần đo **mà không cần biết tải**, hoặc tải phải cố định (tải giả).
   - Trước khi chốt một chỉ số, thử thay loại tải trên cùng một bình xem chỉ số đổi bao nhiêu.
 - **Phụ:** bộ phát lại CSV (`sim csv`) từng đọc nhầm cột `day` thành `err`, nên mọi lần cắt `0x03` bị bỏ qua. Khi kết quả phát lại "không có gì xảy ra", kiểm lại bộ đọc trước khi kết luận về firmware.
+
+## 21. NGHIÊM TRỌNG: đọc RAM không khởi tạo → reset do parity RAM, bấm nút không lên máy (2026-12-16, nhánh `fix/parity-ram-noinit`)
+
+- **Hiện tượng:** cắm bình 27 V, không lưới, bấm nút: không có còi, 3 LED nháy theo nhịp khoảng 1,4 s, máy như bị reset liên tục. Bản `829109f` (trước bước giảm ROM) cũng bị, nên không phải do bước 0 / `-far_rom`. Tắt LVD (bản D) vẫn bị.
+- **Cách tìm:** bản chẩn đoán F đẩy mã ra TOOL0 (`AA 52 <RESF>`, `I` sau `logInit`, `E` hết init, `S <state>`), đọc bằng USB-TTL. Lần đầu RESF 0x00 (POR). Sau đó cứ khoảng 1,4 s lại reset với **RESF 0x04 = lỗi parity RAM**, luôn đúng lúc bấm nút chuyển `SYS_INIT` → `SYS_DIS`.
+- **Nguyên nhân:** `disMarkTask()` (`r_main.c`) ở `SYS_DIS` đọc `disRsCnt` / `disRsCntN` để kiểm cặp đảo bit (`disRsCnt != ~disRsCntN`). Hai biến này nằm ở section `LOG_NOINIT` (cstart không xoá), sau POR chưa từng được ghi. **RL78 đọc một ô RAM chưa từng ghi thì bit parity sai → reset (RPERF, RESF bit 2)**, trước khi kịp so sánh. Nút vẫn đang giữ nên sau reset lại vào `SYS_DIS` và lại reset: vòng lặp.
+  - Đoạn kiểm này thêm ở `2a90a78` (mục 18) chính để chống "RAM rác", nhưng chỉ đúng với vi điều khiển không có parity RAM. Trên RL78, đọc RAM rác đã là lỗi.
+  - Test ngày 08/12 vẫn đạt vì RAM được giữ qua các lần tắt (USB-TTL / E2 Lite cấp ngược nguồn vào MCU, xem mục 18). Hôm nay tắt nguồn hẳn → RAM rác thật → lộ lỗi.
+  - Cùng loại lỗi: `logOffMark` (đọc trong `logTask` khi RESF = 0x01, mà lần cấp nguồn đầu thường có cờ LVD) và `disMark` / `disRsCnt` (đọc trong `R_MAIN_UserInit` sau reset WDT / lệnh lạ / parity).
+- **Mức nguy hiểm:** ra hiện trường thì sau một lần mất nguồn hoàn toàn (bình tháo ra, cầu chì đứt, bình cạn) **máy có thể bấm không lên khi mất lưới**, đúng lúc cần UPS. Lỗi parity còn là 1 trong các cờ "được tự chạy lại" của mục 18, nên có thể chồng lỗi.
+- **Sửa:** `logNoinitCheck()` (`r_log.c`) gọi đầu tiên trong `R_MAIN_UserInit`, trước mọi lần đọc: đặt `RPECTL = 0x80` (`RPERDIS = 1`: lỗi parity chỉ bật cờ `RPEF`, không reset), đọc thử cả 4 biến bằng con trỏ `volatile` (đọc đủ mọi byte), nếu `RPEF = 1` thì ghi lại mặc định (`logOffMark = 0`, `disMark = 0`, `disRsCnt = 0`, `disRsCntN = 0xFF`), rồi `RPECTL = 0x00` (bật lại reset parity cho phần RAM còn lại). Ghi xong thì parity đúng, các lần đọc sau an toàn. Kiểm magic / cặp đảo bit cũ vẫn giữ để bắt RAM rác có parity tình cờ đúng.
+- **Bài học:**
+  - **Trên RL78 (có parity RAM), không bao giờ đọc một biến chưa ghi**, kể cả để "kiểm xem có phải rác không". Biến ở section không khởi tạo phải được kiểm một lần lúc khởi động với `RPERDIS = 1` rồi xem `RPEF`.
+  - Test tính năng dùng RAM giữ qua reset phải có bước **tắt nguồn hẳn**: rút E2 Lite, rút USB-TTL, tháo bình vài giây, rồi mới bấm nút.
+  - Reset lặp không rõ lý do: đọc RESF đầu tiên (đẩy ra TOOL0), đừng đoán theo hiện tượng LED. Mất cả buổi thử bản A/B/C/D theo phỏng đoán trước khi đọc RESF.
