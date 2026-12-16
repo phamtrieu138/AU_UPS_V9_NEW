@@ -154,9 +154,6 @@ static void __near r_tmr_rd1_interrupt(void)
 }
 
 /* Start user code for adding. Do not edit comment generated here */
-uint16_t readOutVoltage(void) {
-	return outVoltage;
-}
 void outVoltageSet(uint16_t RMS) {
 	if (RMS > 240)
 		outVoltage = 240;

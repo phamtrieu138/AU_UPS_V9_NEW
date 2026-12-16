@@ -386,7 +386,6 @@ Global functions
 void R_SAU0_Create(void);
 void R_UART0_Create(void);
 void R_UART0_Start(void);
-void R_UART0_Stop(void);
 MD_STATUS R_UART0_Send(uint8_t * const tx_buf, uint16_t tx_num);
 MD_STATUS R_UART0_Receive(uint8_t * const rx_buf, uint16_t rx_num);
 static void r_uart0_callback_receiveend(void);
@@ -409,6 +408,5 @@ void uartReceiveHandle(uint8_t data);
 void uartSendDataCallBack(uint8_t length, uint8_t command, uint8_t address,
 		uint8_t *dataPtr);
 void uartSendSysCallBack(uint8_t address, uint8_t data1, uint8_t data2);
-uint8_t checkSumCalcu(uint8_t *arr, uint16_t length);
 /* End user code. Do not edit comment generated here */
 #endif

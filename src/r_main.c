@@ -62,7 +62,6 @@ Global variables and functions
 ***********************************************************************************************************************/
 /* Start user code for global. Do not edit comment generated here */
 //uint16_t uartCnt = 0;
-//extern uint8_t dataOut[16];
 //variants of ADC
 extern uint8_t doneCalcuRMS;
 extern uint16_t currIdleWin;

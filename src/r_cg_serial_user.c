@@ -55,9 +55,6 @@ extern volatile uint16_t  g_uart0_rx_count;            /* uart0 receive data num
 extern volatile uint16_t  g_uart0_rx_length;           /* uart0 receive data length */
 /* Start user code for global. Do not edit comment generated here */
 uint8_t uartBlockReadFlag = 4;
-uint8_t dataOut[16];
-uint8_t dataReadOut[10][4];
-uint8_t receiveArray[8];
 uint8_t RXdataReceiver;
 extern uint8_t timeOfChargeState;
 #ifdef TEMP_TEST_OVERRIDE
@@ -252,24 +249,5 @@ void uartReceiveHandle(uint8_t dataIn) {
 		uartState = 0;
 		break;
 	}
-}
-/***********************************************************************************************************************
- * Function Name: checkSumCalcu
- * Description  : This function calculate check sum of data in array with length.
- * Arguments    :
- 1.arr: pointer to array to calcu checksum
- 2.length: num of bytes to calcu checksum
- * Return Value : checksum of bytes
- ***********************************************************************************************************************/
-uint8_t checkSumCalcu(uint8_t *arr, uint16_t length) {
-	uint8_t *ptr;
-	uint8_t checkSum = 0;
-	uint16_t i = 0;
-	ptr = arr;
-	for (i = 0; i < length; i++) {
-		checkSum ^= (*ptr);
-		ptr++;
-	}
-	return checkSum;
 }
 /* End user code. Do not edit comment generated here */

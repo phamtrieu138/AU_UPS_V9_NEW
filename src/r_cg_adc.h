@@ -167,10 +167,7 @@ Global functions
 ***********************************************************************************************************************/
 void R_ADC_Create(void);
 void R_ADC_Start(void);
-void R_ADC_Stop(void);
 void R_ADC_Set_OperationOn(void);
-void R_ADC_Set_OperationOff(void);
-void R_ADC_Get_Result(uint16_t * const buffer);
 
 /* Start user code for function. Do not edit comment generated here */
 typedef struct {

@@ -46,7 +46,9 @@ Pragma directive
 Global variables and functions
 ***********************************************************************************************************************/
 /* Start user code for global. Do not edit comment generated here */
-unsigned char led[6] = {0};
+#if D_TYPE != 0
+unsigned char led[6] = {0};	//chi ban D dung
+#endif
 /* End user code. Do not edit comment generated here */
 
 /* Start user code for adding. Do not edit comment generated here */
