@@ -162,8 +162,7 @@ volatile uint8_t logCmd = 0;
 
 /* ------------------------------------------------------------------ slot + flash */
 typedef struct {
-	uint8_t img[EV_LEN];	/* anh ban ghi trong RAM, 0xFF = chua co du lieu */
-	uint8_t wr[EV_LEN / 8];	/* bit: byte da ghi xuong flash */
+	uint8_t img[EV_LEN];	/* anh ban ghi trong RAM, 0xFF = chua co du lieu. Byte da ghi: flash tai addr khac 0xFF (doc thang) */
 	uint16_t addr;			/* index PFDL */
 	uint8_t len;
 	uint8_t st;				/* 0 trong, 1 dang mo, 2 dong (giai phong khi ghi xong) */
@@ -173,7 +172,7 @@ static slot_t sl[SLOT_N];
 static pfdl_descriptor_t fdlDesc;
 static pfdl_request_t fdlReq;
 static slot_t *fdlQ;
-static uint8_t fdlBusy = 0, fdlIdx, fdlLen;	/* fdlLen = 0: dang xoa */
+static uint8_t fdlBusy = 0, fdlLen;	/* fdlLen = 0: dang xoa */
 static uint8_t erasePend = 0, eraseBlk;		/* erasePend: bit b = block b can xoa */
 static uint8_t cntErasing = 0;				/* dang xoa block bo dem (chi yeu cau 1 lan) */
 static uint8_t blkSt[3];
@@ -305,7 +304,6 @@ static uint8_t * __near hdr(uint8_t s, uint8_t type) {
 	uint8_t *p = q->img;
 	uint8_t sub;
 	memset(p, 0xFF, EV_LEN);
-	memset(q->wr, 0, sizeof(q->wr));
 	q->len = EV_LEN;
 	p[0] = type;
 	memcpy(&p[3], &cnt[C_RUN], 3);
@@ -354,14 +352,10 @@ static void __near closeSlot(uint8_t s) {
 	put16(&q->img[q->len - 2], crc16(q->img, (uint8_t) (q->len - 2)));
 	q->st = 2;
 }
+/* byte can ghi: co du lieu ma flash con trong. Chi goi khi PFDL ranh (khong doc data flash luc dang ghi / xoa) va
+ * block khong cho xoa. Byte 0xFF trong anh khong bao gio ghi. Ghi loi thi engine bo slot (khong ghi lai mai) */
 static uint8_t __near pending(slot_t *q, uint8_t i) {
-	return (q->img[i] != 0xFF) && !(q->wr[i >> 3] & (uint8_t) (1 << (i & 7)));
-}
-static void __near markWr(slot_t *q, uint8_t i, uint8_t n) {
-	while (n--) {
-		q->wr[i >> 3] |= (uint8_t) (1 << (i & 7));
-		i++;
-	}
+	return (q->img[i] != 0xFF) && (*DFP(q->addr + i) == 0xFF);
 }
 
 /* ================================================================== engine flash */
@@ -374,15 +368,18 @@ static void __near engine(void) {
 		if (r == PFDL_BUSY)
 			return;
 		fdlBusy = 0;
-		if (r != PFDL_OK)
+		if (r != PFDL_OK) {
 			logErr = 1;
-		if (fdlLen)
-			markWr(fdlQ, fdlIdx, fdlLen);
-		else if (eraseBlk == 3) {
-			cntPos = 0;
-			cntErasing = 0;
-		} else
-			blkSt[eraseBlk] = (blkSt[eraseBlk] == BLK_ER_USE) ? BLK_USED : BLK_BLANK;
+			if (fdlLen)
+				fdlQ->st = 0;		/* ghi loi: bo ban ghi, khong ghi lai mai */
+		}
+		if (fdlLen == 0) {
+			if (eraseBlk == 3) {
+				cntPos = 0;
+				cntErasing = 0;
+			} else
+				blkSt[eraseBlk] = (blkSt[eraseBlk] == BLK_ER_USE) ? BLK_USED : BLK_BLANK;
+		}
 		return;
 	}
 #ifndef LOG_DUMP_P40
@@ -423,7 +420,6 @@ static void __near engine(void) {
 			while (((uint8_t) (i + n) < q->len) && (n < 16) && pending(q, (uint8_t) (i + n)))
 				n++;
 		fdlQ = q;
-		fdlIdx = i;
 		fdlLen = n;
 		fdlReq.index_u16 = q->addr + i;
 		fdlReq.data_pu08 = &q->img[i];
@@ -434,14 +430,17 @@ static void __near engine(void) {
 	if (r == PFDL_BUSY)
 		fdlBusy = 1;
 	else {							/* ket thuc ngay (loi tham so...): coi nhu xong, bao loi */
-		if (r != PFDL_OK)
+		if (r != PFDL_OK) {
 			logErr = 1;
-		if (fdlLen)
-			markWr(fdlQ, fdlIdx, fdlLen);
-		else if (eraseBlk < 3)
-			blkSt[eraseBlk] = BLK_USED;
-		else
-			cntErasing = 0;
+			if (fdlLen)
+				fdlQ->st = 0;
+		}
+		if (fdlLen == 0) {
+			if (eraseBlk < 3)
+				blkSt[eraseBlk] = BLK_USED;
+			else
+				cntErasing = 0;
+		}
 	}
 }
 
@@ -462,7 +461,6 @@ static void __near cntSave(void) {
 	cnt[0] = LOG_T_CNT;
 	put16(&cnt[C_SEQ], (uint16_t) (get16(&cnt[C_SEQ]) + 1));
 	memcpy(q->img, cnt, CNT_LEN);
-	memset(q->wr, 0, sizeof(q->wr));
 	q->len = CNT_LEN;
 	q->addr = CNT_BASE + (uint16_t) cntPos * CNT_LEN;
 	cntPos++;
@@ -573,14 +571,10 @@ static void __near bootEvent(uint8_t resf) {
 		p[10] = d[2];
 		p[11] = lastMil;
 		p[15] = d[SE_KIND];
-		/* nap lai ban phien vao slot, danh dau byte da co, them ly do 0xFD + CRC de dong */
+		/* nap lai ban phien vao slot (byte da co tren flash thi engine bo qua), them ly do 0xFD + CRC de dong */
 		q->len = EV_LEN;
 		q->addr = (uint16_t) deadPos * EV_LEN;
 		memcpy(q->img, d, EV_LEN);
-		memset(q->wr, 0, sizeof(q->wr));
-		for (i = 0; i < EV_LEN; i++)
-			if (q->img[i] != 0xFF)
-				markWr(q, i, 1);
 		setOnce(&q->img[SE_REASON], 0xFD);
 		closeSlot(S_SESS);
 		deadPos = 0xFF;
